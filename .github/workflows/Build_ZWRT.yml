@@ -1,0 +1,333 @@
+#
+# 用 GitHub Actions 云编译 ZWRT 固件
+#
+# 上游：https://github.com/fxfall/ZWRT
+#   ZWRT = 基于 ImmortalWrt openwrt-25.12 + Linux 7.3.8，面向中兴 ZX279133 /
+#   ZX279132（ARM64 Cortex-A53）路由与光猫（XG-PON / 10G-EPON ONU）的适配项目。
+#   全部机型走标准 ImmortalWrt 流程，不需要额外脚本或自定义 defconfig。
+#
+# 默认编译目标：ZTE ZXHN F7005MV3（zte_f7005mv3，subtarget zx279133）
+#   10G XG-PON / 10G-EPON 光口 + 1x 2.5G(RTL8221B) + 3x 1G，512 MiB 内存，
+#   256 MiB SPI-NAND：16 MiB kernel + 233 MiB 共享动态 UBI。
+#
+# 工作流骨架来自 P3TERX/Actions-OpenWrt（MIT），硬盘释放思路来自
+# https://github.com/klttr/ActionsBuildOpenWRT
+#
+
+name: Build ZWRT
+
+on:
+  workflow_dispatch:
+    inputs:
+      DEVICE:
+        description: 'Target Profile（默认 ZTE ZXHN F7005MV3）'
+        default: 'zte_f7005mv3'
+        type: choice
+        options:
+          - 'zte_f7005mv3'
+          - 'zte_f7005tv3'
+          - 'zte_f7015tv3'
+          - 'zte_f7015uv3b'
+          - 'zte_f7615uv3b'
+          - 'zte_g7615av5'
+          - 'zte_g7615v2'
+          - 'zte_g7615'
+          - 'zte_g7715v5'
+          - 'zte_zxslc-sr1010'
+          - 'zte_zxslc-sr1010-max'
+          - 'star_sg350h'
+          - 'cmdc_hx5-9salite'
+          - 'skyworth_sk-d840n'
+          - 'skyworth_sk-d849n-cu'
+      Cache:
+        description: '使用缓存加速编译（toolchain/ccache，首次仍为完整编译）'
+        default: false
+        type: boolean
+
+env:
+  # 上游源码与分支：next 分支为 ZWRT v4.0（ZFP V4.0）主线
+  REPO_URL: https://github.com/fxfall/ZWRT
+  REPO_BRANCH: next
+  # 差分配置文件（只放机型与额外插件，其余由 make defconfig 补全）
+  CONFIG_FILE: zte_f7005mv3.config
+  # 源码目录名（同时是 workspace 里的软链名）
+  SRC_DIR: ZWRT
+  # 上传整个 bin 目录（体积大、用途小，默认关闭）；固件目录与 Release 都会上传
+  UPLOAD_BIN_DIR: 'false'
+  UPLOAD_RELEASE: 'true'
+  TZ: Asia/Shanghai
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+      contents: write
+
+    steps:
+    - name: Check Server Performance
+      run: |
+        echo "警告⚠"
+        echo "本构建会完整交叉编译 Linux 7.3 内核 + 整套工具链，4 小时起，CPU 越弱越久"
+        echo -e "已知CPU型号(降序): 7763，8370C，8272CL，8171M，E5-2673\n"
+        echo "--------------------------CPU信息--------------------------"
+        echo "CPU物理数量: $(cat /proc/cpuinfo | grep "physical id" | sort | uniq | wc -l)"
+        echo "CPU核心数量: $(nproc)"
+        echo -e "CPU型号信息:$(cat /proc/cpuinfo | grep -m1 name | awk -F: '{print $2}')\n"
+        echo "--------------------------内存信息--------------------------"
+        echo "内存总量: $(free -h | awk '/^Mem:/{print $2}')"
+        # lshw 不是所有镜像版本都预装，取不到就跳过，别让这一步变红
+        sudo lshw -short -C memory 2>/dev/null | grep -E 'GiB|MiB' || true
+        echo "--------------------------硬盘信息--------------------------"
+        # 整盘计数：lsblk -d 只列顶层设备，TYPE=disk 可同时覆盖 sd*/nvme*/vda，
+        # loop* 是 snap/镜像的挂载点，不算物理盘
+        echo "硬盘数量: $(lsblk -dn -o TYPE | grep -c '^disk$' || true)"
+        lsblk -d -o NAME,SIZE,ROTA,TYPE,MODEL | sed '1d'
+        df -hT
+
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Initialization environment
+      timeout-minutes: 20
+      env:
+        DEBIAN_FRONTEND: noninteractive
+      run: |
+        # 释放 runner 上与本构建无关的预装 SDK（约 20 GB，nvme 盘上更快）
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                    "${AGENT_TOOLSDIRECTORY:-/opt/hostedtoolcache}/CodeQL" \
+                    /usr/local/share/{chromium,powershell,vcpkg}
+        sudo -E bash "$GITHUB_WORKSPACE/scripts/init.sh"
+        sudo -E systemctl daemon-reload
+        sudo timedatectl set-timezone "$TZ"
+        sudo mkdir -p /workdir
+        sudo chown "$USER:$(id -g)" /workdir
+
+    # 宿主 Go：给以后要编的 golang 包、以及在编译期调用 go 的 host 工具兜底。
+    # 只装宿主 Go，不做 golang-bootstrap 自举（省掉 1.4 → 1.24 的五级自举，
+    # 一次干净构建能省 60~100 分钟）。
+    - name: Setup Go toolchain
+      id: setup-go
+      uses: actions/setup-go@v7
+      with:
+        go-version: 'oldstable'
+        check-latest: false
+        cache: false
+
+    # 宿主编译器 clang/llvm：预留给后期编 BPF 包（dae、mcfast 等）用，
+    # 由 configs/zte_f7005mv3.config 里的 CONFIG_BPF_TOOLCHAIN_HOST 指到 /opt/clang。
+    - name: Install LLVM toolchain
+      uses: sbwml/actions@install-llvm
+
+    # action 只跑了一句 clang --version：既不做完整性校验，也不确认 bpf.mk 实际
+    # 要的另外四件（llc / opt / llvm-dis / llvm-strip）和 BPF 后端在不在。
+    # 缺了会在几十分钟后的包编译里报 "xxx-not-found"，这里几行提前失败。
+    - name: Verify LLVM toolchain
+      run: |
+        for t in clang llc opt llvm-dis llvm-strip; do
+          [ -x "/opt/clang/bin/$t" ] || { echo "错误：缺少 /opt/clang/bin/$t" >&2; exit 1; }
+        done
+        /opt/clang/bin/clang --target=bpfel -dM -E - </dev/null >/dev/null
+        /opt/clang/bin/clang --version | head -n 1
+
+    # 部分包在镜像里会调用 upx，装了才不会被静默跳过
+    - name: Install latest UPX
+      uses: crazy-max/ghaction-upx@v4
+      with:
+        version: latest
+        install-only: true
+
+    - name: Clone source code
+      working-directory: /workdir
+      run: |
+        df -hT $PWD
+        echo "Cloning $REPO_URL (branch $REPO_BRANCH) as $SRC_DIR"
+        git clone -b "$REPO_BRANCH" --depth=1 "$REPO_URL" "$SRC_DIR"
+        # 源码放 /workdir（nvme），工作区里留软链，后续 step 仍可用相对路径
+        ln -sf "/workdir/$SRC_DIR" "$GITHUB_WORKSPACE/$SRC_DIR"
+        git -C "$SRC_DIR" log -1 --format='commit %h  %s  (%ci)'
+
+    # 只缓存 toolchain/ccache，不改动构建产物；首次运行仍是完整编译。
+    - name: Cache Toolchain
+      uses: HiGarfield/cachewrtbuild@main
+      if: inputs.Cache
+      with:
+        ccache: 'false'
+        clean: 'false'
+        mixkey: 'aarch64'
+        prefix: ${{ github.workspace }}/${{ env.SRC_DIR }}
+
+    # ZWRT 的 feeds.conf.default 钉死了 packages / luci / routing / telephony 的
+    # commit，这里保持原样：不要替换上游 feeds，否则编译结果脱离上游基线。
+    - name: Update feeds
+      run: cd "$SRC_DIR" && ./scripts/feeds update -a -j$(nproc)
+
+    - name: Install feeds
+      run: cd "$SRC_DIR" && ./scripts/feeds install -a
+
+    # 自定义改动钩子（默认空操作）：加 feed、删包、改版本号等
+    - name: Load custom changes (diy.sh)
+      run: |
+        chmod +x "$GITHUB_WORKSPACE/scripts/diy.sh"
+        cd "$SRC_DIR"
+        "$GITHUB_WORKSPACE/scripts/diy.sh"
+
+    # 用差分配置生成 .config：先抄 configs/$CONFIG_FILE，再把机型行替换成 DEVICE 输入
+    - name: Prepare .config
+      env:
+        DEVICE: ${{ inputs.DEVICE }}
+        CONFIG_FILE: ${{ env.CONFIG_FILE }}
+      run: |
+        set -euo pipefail
+        DEVICE="${DEVICE:-zte_f7005mv3}"
+        CONFIG="$GITHUB_WORKSPACE/configs/$CONFIG_FILE"
+        [ -f "$CONFIG" ] || { echo "错误：找不到配置文件 $CONFIG" >&2; exit 1; }
+
+        # 去掉旧机型行，保证不会出现两个 DEVICE_=y 冲突
+        grep -v '^CONFIG_TARGET_zte_zx279133_DEVICE_' "$CONFIG" > "$SRC_DIR/.config"
+        printf 'CONFIG_TARGET_zte_zx279133_DEVICE_%s=y\n' "$DEVICE" >> "$SRC_DIR/.config"
+
+        echo "机型: $DEVICE"
+        # defconfig 把上游默认值（DEVICE_PACKAGES、ZTE 平台 selects 等）补全
+        cd "$SRC_DIR"
+        make defconfig
+
+        # 校验机型真的被选中了：多 profile 或符号名写错时这里立刻失败
+        if ! grep -qx "CONFIG_TARGET_zte_zx279133_DEVICE_${DEVICE}=y" .config; then
+          echo "错误：$DEVICE 未被选中，检查 configs/$CONFIG_FILE 与上游 Target Profile 名称" >&2
+          grep -E '^CONFIG_TARGET_zte' .config || true
+          exit 1
+        fi
+        echo "--------------------------机型相关配置--------------------------"
+        grep -E '^CONFIG_TARGET_(zte|MULTI_PROFILE)' .config || true
+        echo "配置项总数: $(wc -l < .config)"
+
+    - name: Download package
+      id: package
+      timeout-minutes: 90
+      run: |
+        cd "$SRC_DIR"
+        # 差分配置已在 Prepare .config 落盘；这里只是补全后再抓源码包
+        make download -j8 || make download -j1 V=s
+        # 小于 1KB 的多半是 404/超时留下的残file，留着会让后面的编译反复失败
+        find dl -size -1024c -exec ls -l {} \;
+        find dl -size -1024c -exec rm -f {} \;
+
+    # 首次编译含交叉工具链 + Linux 7.3 内核，单核 4 小时以上很正常；
+    # GitHub 单个 job 上限 6 小时，这里给编译留 300 分钟，前面几步的耗时也算进去
+    - name: Compile the firmware
+      id: compile
+      timeout-minutes: 300
+      run: |
+        cd "$SRC_DIR"
+        echo -e "$(nproc) thread compile"
+        make -j$(nproc) || make -j1 V=s
+        echo "status=success" >> $GITHUB_OUTPUT
+        echo "DEVICE_NAME=_${{ inputs.DEVICE }}" >> $GITHUB_ENV
+        echo "FILE_DATE=_$(date +"%Y%m%d%H%M")" >> $GITHUB_ENV
+
+    - name: Check space usage
+      if: (!cancelled())
+      run: df -hT
+
+    - name: Upload bin directory
+      uses: actions/upload-artifact@v7
+      if: steps.compile.outputs.status == 'success' && env.UPLOAD_BIN_DIR == 'true'
+      with:
+        name: ZWRT_bin${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
+        path: ${{ env.SRC_DIR }}/bin
+
+    - name: Organize files
+      id: organize
+      if: steps.compile.outputs.status == 'success' && !cancelled()
+      run: |
+        cd "$SRC_DIR"/bin/targets/zte/zx279133
+        rm -rf packages
+        ls -lh
+        echo "FIRMWARE=$PWD" >> $GITHUB_ENV
+        echo "status=success" >> $GITHUB_OUTPUT
+
+    - name: Upload firmware directory
+      uses: actions/upload-artifact@v7
+      if: steps.organize.outputs.status == 'success' && !cancelled()
+      with:
+        name: ZWRT_firmware${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
+        path: ${{ env.FIRMWARE }}
+
+    - name: Generate release tag
+      id: tag
+      if: env.UPLOAD_RELEASE == 'true' && steps.compile.outputs.status == 'success' && !cancelled()
+      run: |
+        echo "release_tag=$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_OUTPUT
+
+        # 内核版本取自克隆下来的源码树：target/linux/generic/kernel-<ver> 里的
+        # LINUX_KERNEL_HASH-<完整版本> = <hash>；kernel-version.mk 这类构建脚本没有哈希行
+        KERNEL_FILE=$(grep -l '^LINUX_KERNEL_HASH-[0-9]' "$SRC_DIR"/target/linux/generic/kernel-[0-9]* 2>/dev/null | sort -V | tail -n1 || true)
+        KERNEL_VERSION=$(sed -n 's/^LINUX_KERNEL_HASH-\([0-9][0-9.]*\)[[:space:]]*=.*/\1/p' "$KERNEL_FILE" 2>/dev/null | head -n1)
+        KERNEL_VERSION="${KERNEL_VERSION:-unknown}"
+
+        # 实际编译的那份代码的 commit；取不到时退回分支链接
+        SOURCE_COMMIT=$(git -C "$SRC_DIR" rev-parse --short HEAD 2>/dev/null || true)
+        if [ -n "$SOURCE_COMMIT" ]; then
+          SOURCE_LINK="$REPO_URL/commit/$SOURCE_COMMIT"
+        else
+          SOURCE_COMMIT="unknown"
+          SOURCE_LINK="$REPO_URL/tree/$REPO_BRANCH"
+        fi
+
+        # 机型对应的刷机教程（上游 docs/ 下按机型命名）
+        DEVICE_ID="${{ inputs.DEVICE }}"
+        DOC_SLUG="${DEVICE_ID#zte_}"
+        DOC_SLUG="${DOC_SLUG//_/-}"
+
+        cat > release.txt <<EOF
+        ## ZWRT $DEVICE_ID $(date +"%Y.%m.%d-%H:%M")
+
+        ### 构建信息
+        - 源码仓库: $REPO_URL
+        - 源码分支: [$REPO_BRANCH]($REPO_URL/tree/$REPO_BRANCH)
+        - 源码 Commit: [$SOURCE_COMMIT]($SOURCE_LINK)
+        - 配置文件: configs/$CONFIG_FILE
+        - 内核版本: $KERNEL_VERSION
+        - 目标机型: ${{ inputs.DEVICE }}
+        - 编译缓存: ${{ inputs.Cache }}
+
+        ### 产物
+        - \`*-squashfs-sysupgrade.bin\`：sysupgrade 升级包（tar 封装），Web 界面 / 命令行升级用
+        - \`*-initramfs.itb\`：内存引导镜像，TTL / U-Boot 下先跑起来核对灯位与网口，不写闪存
+        - \`build.config\`：本次编译实际使用的完整 .config，便于复现
+
+        ### 刷机前必读
+        - 上游刷机教程（TTL）：[$REPO_URL/blob/$REPO_BRANCH/docs/ttl-flash-$DOC_SLUG.md]($REPO_URL/blob/$REPO_BRANCH/docs/ttl-flash-$DOC_SLUG.md)
+        - 整机分区与红线说明：[$REPO_URL/blob/$REPO_BRANCH/docs/README.md]($REPO_URL/blob/$REPO_BRANCH/docs/README.md)
+        - ZXHN F7005MV3 分区方案：16 MiB \`kernel\` + 233 MiB 共享动态 UBI（\`ubi0:rootfs\` + \`ubi0:rootfs_data\`），
+          首次刷写务必先备份原厂全部分区（u-boot / parameter tags / wlan / usercfg 校准），
+          PON 的 SN、MAC 与光校准数据丢失后无法用固件恢复。
+        EOF
+
+        echo "status=success" >> $GITHUB_OUTPUT
+        mv "$SRC_DIR/.config" "$SRC_DIR/build.config"
+
+    - name: Upload firmware to release
+      uses: softprops/action-gh-release@v3
+      if: steps.tag.outputs.status == 'success' && !cancelled()
+      with:
+        token: ${{ github.token }}
+        tag_name: ${{ steps.tag.outputs.release_tag }}
+        body_path: release.txt
+        files: |
+          ${{ env.FIRMWARE }}/*sysupgrade*
+          ${{ env.FIRMWARE }}/*initramfs*
+          ${{ env.SRC_DIR }}/build.config
+
+    - name: Remove old Releases and Workflows
+      uses: ophub/delete-releases-workflows@main
+      # 只在本次真出了固件时清理：编译失败不该动历史 Release 与运行记录
+      if: env.UPLOAD_RELEASE == 'true' && steps.compile.outputs.status == 'success' && !cancelled()
+      with:
+        delete_releases: true
+        releases_keep_latest: 10
+        delete_tags: true
+        delete_workflows: true
+        workflows_keep_day: 10
+        gh_token: ${{ github.token }}
