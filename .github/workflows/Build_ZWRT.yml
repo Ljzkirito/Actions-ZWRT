@@ -48,8 +48,8 @@ env:
   # 上游源码与分支：next 分支为 ZWRT v4.0（ZFP V4.0）主线
   REPO_URL: https://github.com/fxfall/ZWRT
   REPO_BRANCH: next
-  # 差分配置文件（只放机型与额外插件，其余由 make defconfig 补全）
-  CONFIG_FILE: zte_f7005mv3.config
+  # 机型配置目录：一个机型一个文件，文件名 = Target Profile 名
+  CONFIG_DIR: configs
   # 源码目录名（同时是 workspace 里的软链名）
   SRC_DIR: ZWRT
   # 上传整个 bin 目录（体积大、用途小，默认关闭）；固件目录与 Release 都会上传
@@ -104,8 +104,6 @@ jobs:
         sudo chown "$USER:$(id -g)" /workdir
 
     # 宿主 Go：给以后要编的 golang 包、以及在编译期调用 go 的 host 工具兜底。
-    # 只装宿主 Go，不做 golang-bootstrap 自举（省掉 1.4 → 1.24 的五级自举，
-    # 一次干净构建能省 60~100 分钟）。
     - name: Setup Go toolchain
       id: setup-go
       uses: actions/setup-go@v7
@@ -114,8 +112,20 @@ jobs:
         check-latest: false
         cache: false
 
+    # 用宿主 Go 当 golang 包的外部 bootstrap 根，跳过 1.4 → 1.24 的五级自举
+    # （一次干净构建省 60~100 分钟）。脚本只产出两行配置片段，由
+    # Prepare .config 追加到 .config 末尾。
+    - name: Configure golang-bootstrap
+      env:
+        GOLANG_BOOTSTRAP_ROOT: ${{ steps.setup-go.outputs.GOROOT }}
+      run: |
+        echo "Installed Go version: ${{ steps.setup-go.outputs.go-version }}"
+        bash "$GITHUB_WORKSPACE/scripts/golang.sh" \
+          "$RUNNER_TEMP/toolchain.config" "$GOLANG_BOOTSTRAP_ROOT"
+        echo "TOOLCHAIN_CONFIG=$RUNNER_TEMP/toolchain.config" >> "$GITHUB_ENV"
+
     # 宿主编译器 clang/llvm：预留给后期编 BPF 包（dae、mcfast 等）用，
-    # 由 configs/zte_f7005mv3.config 里的 CONFIG_BPF_TOOLCHAIN_HOST 指到 /opt/clang。
+    # 由 configs/<DEVICE>.config 里的 CONFIG_BPF_TOOLCHAIN_HOST 指到 /opt/clang。
     - name: Install LLVM toolchain
       uses: sbwml/actions@install-llvm
 
@@ -172,34 +182,48 @@ jobs:
         cd "$SRC_DIR"
         "$GITHUB_WORKSPACE/scripts/diy.sh"
 
-    # 用差分配置生成 .config：先抄 configs/$CONFIG_FILE，再把机型行替换成 DEVICE 输入
+    # 机型配置一个机型一个文件：configs/<DEVICE>.config，直接拷成 .config，
+    # 不改里面的任何一行；最后把 golang.sh 产出的工具链片段追加在末尾。
     - name: Prepare .config
       env:
         DEVICE: ${{ inputs.DEVICE }}
-        CONFIG_FILE: ${{ env.CONFIG_FILE }}
       run: |
         set -euo pipefail
         DEVICE="${DEVICE:-zte_f7005mv3}"
-        CONFIG="$GITHUB_WORKSPACE/configs/$CONFIG_FILE"
-        [ -f "$CONFIG" ] || { echo "错误：找不到配置文件 $CONFIG" >&2; exit 1; }
+        CONFIG="$GITHUB_WORKSPACE/configs/${DEVICE}.config"
 
-        # 去掉旧机型行，保证不会出现两个 DEVICE_=y 冲突
-        grep -v '^CONFIG_TARGET_zte_zx279133_DEVICE_' "$CONFIG" > "$SRC_DIR/.config"
-        printf 'CONFIG_TARGET_zte_zx279133_DEVICE_%s=y\n' "$DEVICE" >> "$SRC_DIR/.config"
+        if [ ! -f "$CONFIG" ]; then
+          echo "错误：找不到机型配置 $CONFIG" >&2
+          echo "configs/ 里现有的机型配置：" >&2
+          for f in "$GITHUB_WORKSPACE"/configs/*.config; do
+            echo "  $(basename "$f" .config)" >&2
+          done
+          exit 1
+        fi
 
         echo "机型: $DEVICE"
+        cp "$CONFIG" "$SRC_DIR/.config"
+
+        # 宿主 Go 作为 golang bootstrap 根的片段（Configure golang-bootstrap 步骤产出）
+        if [ -n "${TOOLCHAIN_CONFIG:-}" ] && [ -f "$TOOLCHAIN_CONFIG" ]; then
+          echo "追加工具链片段: $TOOLCHAIN_CONFIG"
+          cat "$TOOLCHAIN_CONFIG" >> "$SRC_DIR/.config"
+        fi
+
         # defconfig 把上游默认值（DEVICE_PACKAGES、ZTE 平台 selects 等）补全
         cd "$SRC_DIR"
         make defconfig
 
-        # 校验机型真的被选中了：多 profile 或符号名写错时这里立刻失败
+        # 校验机型真的被选中了：文件名写错或符号名对不上时这里立刻失败
         if ! grep -qx "CONFIG_TARGET_zte_zx279133_DEVICE_${DEVICE}=y" .config; then
-          echo "错误：$DEVICE 未被选中，检查 configs/$CONFIG_FILE 与上游 Target Profile 名称" >&2
+          echo "错误：$DEVICE 未被选中，检查 configs/${DEVICE}.config 的 DEVICE_ 行" >&2
           grep -E '^CONFIG_TARGET_zte' .config || true
           exit 1
         fi
         echo "--------------------------机型相关配置--------------------------"
         grep -E '^CONFIG_TARGET_(zte|MULTI_PROFILE)' .config || true
+        echo "--------------------------golang bootstrap--------------------------"
+        grep -E 'GOLANG_BUILD_BOOTSTRAP|GOLANG_EXTERNAL_BOOTSTRAP_ROOT' .config || true
         echo "配置项总数: $(wc -l < .config)"
 
     - name: Download package
@@ -287,7 +311,7 @@ jobs:
         - 源码仓库: $REPO_URL
         - 源码分支: [$REPO_BRANCH]($REPO_URL/tree/$REPO_BRANCH)
         - 源码 Commit: [$SOURCE_COMMIT]($SOURCE_LINK)
-        - 配置文件: configs/$CONFIG_FILE
+        - 配置文件: $CONFIG_DIR/$DEVICE_ID.config
         - 内核版本: $KERNEL_VERSION
         - 目标机型: ${{ inputs.DEVICE }}
         - 编译缓存: ${{ inputs.Cache }}
@@ -300,9 +324,9 @@ jobs:
         ### 刷机前必读
         - 上游刷机教程（TTL）：[$REPO_URL/blob/$REPO_BRANCH/docs/ttl-flash-$DOC_SLUG.md]($REPO_URL/blob/$REPO_BRANCH/docs/ttl-flash-$DOC_SLUG.md)
         - 整机分区与红线说明：[$REPO_URL/blob/$REPO_BRANCH/docs/README.md]($REPO_URL/blob/$REPO_BRANCH/docs/README.md)
-        - ZXHN F7005MV3 分区方案：16 MiB \`kernel\` + 233 MiB 共享动态 UBI（\`ubi0:rootfs\` + \`ubi0:rootfs_data\`），
-          首次刷写务必先备份原厂全部分区（u-boot / parameter tags / wlan / usercfg 校准），
-          PON 的 SN、MAC 与光校准数据丢失后无法用固件恢复。
+        - 分区红线：各机型分区方案见上游 docs/README.md；首次刷写务必先备份原厂全部分区
+          （u-boot / parameter tags / wlan / usercfg 校准），PON 的 SN、MAC 与光校准数据
+          只存在这些分区里，丢失后无法用固件恢复。
         EOF
 
         echo "status=success" >> $GITHUB_OUTPUT

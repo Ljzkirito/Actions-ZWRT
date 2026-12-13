@@ -44,8 +44,9 @@ F7005MV3 硬件：ZX279133 双核 A53 / 512 MiB DDR3 / 256 MiB SPI-NAND，
 
 ```
 .github/workflows/Build_ZWRT.yml   # 唯一的编译工作流
-configs/zte_f7005mv3.config         # 差分配置：机型 + 额外插件 + 宿主 LLVM 工具链
+configs/<DEVICE>.config             # 一个机型一个文件（15 份），文件名 = DEVICE 输入
 scripts/init.sh                     # runner 依赖安装（apt + 预编 padjffs2/po2lmo）
+scripts/golang.sh                   # 生成 golang 外部 bootstrap 片段（跳过五级自举）
 scripts/diy.sh                      # feeds install 之后的自定义钩子（默认空操作）
 ```
 
@@ -53,14 +54,15 @@ scripts/diy.sh                      # feeds install 之后的自定义钩子（�
 
 | 工具 | 来源 | 用途 |
 | :--- | :--- | :--- |
-| Go（oldstable） | `actions/setup-go` | 给 `golang-*` 包与编译期调用 go 的 host 工具用；**不做 golang 五级自举** |
+| Go（oldstable） | `actions/setup-go` | 给 `golang-*` 包与编译期调用 go 的 host 工具用；`scripts/golang.sh` 把它的 GOROOT 写成 `CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT` 并关掉 `GOLANG_BUILD_BOOTSTRAP`，**跳过 1.4 → 1.24 五级自举**（省 60~100 分钟） |
 | LLVM / clang | `sbwml/actions@install-llvm` → `/opt/clang` | 后期编译 eBPF 包（dae / mcfast 等），由 `CONFIG_BPF_TOOLCHAIN_HOST_PATH` 指过去 |
 | UPX | `crazy-max/ghaction-upx` | 部分包在镜像阶段会调 upx 压缩，缺了会被静默跳过 |
 
 ## 改配置
 
-
-机型与额外插件都写在 `configs/zte_f7005mv3.config`。只放「差分配置」，其余由 `make defconfig` 补全：
+**一个机型一个文件**：`configs/` 下每个 `<Target Profile>.config` 对应一个机型，工作流按
+`DEVICE` 直接 `cp configs/<DEVICE>.config .config`，**不会改文件里的任何一行**。
+要加插件，直接改对应机型文件的末尾：
 
 ```
 CONFIG_TARGET_zte=y
@@ -72,8 +74,8 @@ CONFIG_PACKAGE_luci-app-zte-iptv=y
 CONFIG_PACKAGE_luci-app-prism=y
 ```
 
-工作流会用 `DEVICE` 输入覆盖文件里的 `CONFIG_TARGET_zte_zx279133_DEVICE_*` 行，并在
-`make defconfig` 之后校验该机型确实被选中，选错机型会立刻失败而不是编出一个别的设备的固件。
+新增机型 = 往 `configs/` 加一个 `<Profile>.config`，再把它加到 workflow 的 `DEVICE` 下拉选项里。
+文件缺失或 `DEVICE_` 行与文件名不一致时，`make defconfig` 之后的校验会直接报错，不会编出别的设备的固件。
 
 feeds 保持上游原样：`feeds.conf.default` 里钉死了 packages / luci / routing / telephony 的
 commit，**不要替换**，否则编译结果脱离上游基线。要加自己的 feed 或做源码改动，写在
@@ -95,3 +97,6 @@ commit，**不要替换**，否则编译结果脱离上游基线。要加自己�
 - 运行器硬钉 `runs-on: ubuntu-26.04`：`scripts/init.sh` 会校验 `VERSION_CODENAME=resolute`，
   不是 26.04 直接退出。要换 runner 版本必须同时改这两个地方。
 - 不再打本地补丁：工作流已去掉 patch 步骤，源码改动一律走 `scripts/diy.sh`。
+- `scripts/golang.sh` 只产出两行片段（`# CONFIG_GOLANG_BUILD_BOOTSTRAP is not set` +
+  `CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="<GOROOT>"`），由 `Prepare .config` 追加到 `.config`
+  末尾。两行缺一不可：只关 `BUILD_BOOTSTRAP` 会让 `BOOTSTRAP_DIR` 为空，只写 root 则仍然走五级自举。
