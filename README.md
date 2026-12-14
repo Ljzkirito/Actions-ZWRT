@@ -42,7 +42,7 @@ F7005MV3 硬件：ZX279133 双核 A53 / 512 MiB DDR3 / 256 MiB SPI-NAND，
 
 ```
 .github/workflows/Build_ZWRT.yml   # 唯一的编译工作流
-configs/zte_f7005mv3.config         # 唯一的机型配置（Target Profile + 插件清单）
+zte_f7005mv3.config                 # 唯一的机型配置（Target Profile + 插件清单）
 scripts/init.sh                     # runner 依赖安装（apt + 预编 padjffs2/po2lmo）
 scripts/golang.sh                   # 生成 golang 外部 bootstrap 片段（跳过五级自举）
 scripts/diy.sh                      # feeds install 之后的自定义钩子（默认空操作）
@@ -58,7 +58,7 @@ scripts/diy.sh                      # feeds install 之后的自定义钩子（�
 
 ## 改配置
 
-机型固定在 `configs/zte_f7005mv3.config`，工作流直接 `cp configs/zte_f7005mv3.config .config`，
+机型固定在仓库根的 `zte_f7005mv3.config`，工作流直接 `cp zte_f7005mv3.config .config`，
 **不会改文件里的任何一行**。要加插件，直接改该文件末尾（现在已挂的自定义插件也在那里）：
 
 ```
@@ -74,7 +74,7 @@ CONFIG_PACKAGE_luci-app-prism=y
 `make defconfig` 之后会校验 `CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y` 确实在 `.config` 里，
 对不上就直接报错，不会拿错误配置往下编。
 
-将来真要换机型：把新机型的 `.config` 放进 `configs/`，同时改 workflow `env` 里的
+将来真要换机型：把新机型的 `.config` 放到仓库根，同时改 workflow `env` 里的
 `DEVICE` 和 `CONFIG_FILE` 两个值即可（没有下拉菜单了）。
 
 feeds 保持上游原样：`feeds.conf.default` 里钉死了 packages / luci / routing / telephony 的

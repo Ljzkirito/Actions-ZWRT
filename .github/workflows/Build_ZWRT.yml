@@ -29,7 +29,7 @@ env:
   # 上游源码与分支：next 分支为 ZWRT v4.0（ZFP V4.0）主线
   REPO_URL: https://github.com/fxfall/ZWRT
   REPO_BRANCH: next
-  # 唯一机型：Target Profile 名 = configs/ 下的文件名
+  # 唯一机型：Target Profile 名 = 仓库根下的机型配置文件名
   DEVICE: zte_f7005mv3
   CONFIG_FILE: zte_f7005mv3.config
   # 源码目录名（同时是 workspace 里的软链名）
@@ -107,7 +107,7 @@ jobs:
         echo "TOOLCHAIN_CONFIG=$RUNNER_TEMP/toolchain.config" >> "$GITHUB_ENV"
 
     # 宿主编译器 clang/llvm：预留给后期编 BPF 包（dae、mcfast 等）用，
-    # 由 configs/zte_f7005mv3.config 里的 CONFIG_BPF_TOOLCHAIN_HOST 指到 /opt/clang。
+    # 由仓库根的 zte_f7005mv3.config 里的 CONFIG_BPF_TOOLCHAIN_HOST 指到 /opt/clang。
     - name: Install LLVM toolchain
       uses: sbwml/actions@install-llvm
 
@@ -164,12 +164,12 @@ jobs:
         cd "$SRC_DIR"
         "$GITHUB_WORKSPACE/scripts/diy.sh"
 
-    # 单一机型：configs/$CONFIG_FILE 直接拷成 .config，不改里面的任何一行；
+    # 单一机型：仓库根的 $CONFIG_FILE 直接拷成 .config，不改里面的任何一行；
     # 最后把 golang.sh 产出的工具链片段追加在末尾。
     - name: Prepare .config
       run: |
         set -euo pipefail
-        CONFIG="$GITHUB_WORKSPACE/configs/$CONFIG_FILE"
+        CONFIG="$GITHUB_WORKSPACE/$CONFIG_FILE"
         [ -f "$CONFIG" ] || { echo "错误：找不到机型配置 $CONFIG" >&2; exit 1; }
 
         echo "机型: $DEVICE（$CONFIG_FILE）"
@@ -185,9 +185,9 @@ jobs:
         cd "$SRC_DIR"
         make defconfig
 
-        # 校验机型真的被选中了：configs/ 里的 DEVICE_ 行写错时这里立刻失败
+        # 校验机型真的被选中了：机型配置文件里的 DEVICE_ 行写错时这里立刻失败
         if ! grep -qx "CONFIG_TARGET_zte_zx279133_DEVICE_${DEVICE}=y" .config; then
-          echo "错误：$DEVICE 未被选中，检查 configs/$CONFIG_FILE 的 DEVICE_ 行" >&2
+          echo "错误：$DEVICE 未被选中，检查 $CONFIG_FILE 的 DEVICE_ 行" >&2
           grep -E '^CONFIG_TARGET_zte' .config || true
           exit 1
         fi
@@ -281,7 +281,7 @@ jobs:
         - 源码仓库: $REPO_URL
         - 源码分支: [$REPO_BRANCH]($REPO_URL/tree/$REPO_BRANCH)
         - 源码 Commit: [$SOURCE_COMMIT]($SOURCE_LINK)
-        - 配置文件: configs/$CONFIG_FILE
+        - 配置文件: $CONFIG_FILE
         - 内核版本: $KERNEL_VERSION
         - 目标机型: ZTE ZXHN F7005MV3（$DEVICE_ID）
         - 编译缓存: ${{ inputs.Cache }}
