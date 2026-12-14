@@ -5,7 +5,7 @@
 ZWRT 是基于 ImmortalWrt `openwrt-25.12` + Linux 7.3.8 内核，面向中兴 ZX279133 / ZX279132
 （ARM64 Cortex-A53）路由与光猫（XG-PON / 10G-EPON ONU）的适配项目。
 
-**默认编译目标：ZTE ZXHN F7005MV3**（`zte/zx279133` 子目标，`zte_f7005mv3` 机型）
+**编译目标只有一个：ZTE ZXHN F7005MV3**（`zte/zx279133` 子目标，`zte_f7005mv3` 机型）
 
 | 项目 | 值 |
 | :--- | :--- |
@@ -25,26 +25,24 @@ F7005MV3 硬件：ZX279133 双核 A53 / 512 MiB DDR3 / 256 MiB SPI-NAND，
 
 1. push 到本仓库（workflow 需要 `workflow_dispatch`，必须在默认分支上）；
 2. Actions → **Build ZWRT** → Run workflow；
-3. 参数：
-   - `DEVICE`：默认 `zte_f7005mv3`，下拉里也可以选同 target 的其他机型（F7005TV3、G7615AV5、G7615V2、SR1010、SG350H…）；
-   - `Cache`：是否复用 toolchain 缓存，首次仍为完整编译；
+3. 只有一个参数 `Cache`：是否复用 toolchain 缓存，首次仍为完整编译；
 4. 编译完成后固件会：
-   - 作为 artifact `ZWRT_firmware_<DEVICE>_<时间>` 上传；
+   - 作为 artifact `ZWRT_firmware_zte_f7005mv3_<时间>` 上传；
    - 发布到 Release（tag 为 `年.月.日-时分`），保留最近 10 个，旧 Release 与 workflow 运行记录自动清理。
 
 ## 产物
 
 | 文件 | 用途 |
 | :--- | :--- |
-| `zwrt-zte-zx279133-<device>-squashfs-sysupgrade.bin` | sysupgrade 升级包（tar 封装），Web / 命令行升级用 |
-| `zwrt-zte-zx279133-<device>-initramfs.itb` | 内存引导镜像，TTL / U-Boot 下先跑起来验证灯位与网口，不写闪存 |
+| `zwrt-zte-zx279133-zte_f7005mv3-squashfs-sysupgrade.bin` | sysupgrade 升级包（tar 封装），Web / 命令行升级用 |
+| `zwrt-zte-zx279133-zte_f7005mv3-initramfs.itb` | 内存引导镜像，TTL / U-Boot 下先跑起来验证灯位与网口，不写闪存 |
 | `build.config` | 本次编译实际使用的完整 `.config`，便于复现 |
 
 ## 目录结构
 
 ```
 .github/workflows/Build_ZWRT.yml   # 唯一的编译工作流
-configs/<DEVICE>.config             # 一个机型一个文件（15 份），文件名 = DEVICE 输入
+configs/zte_f7005mv3.config         # 唯一的机型配置（Target Profile + 插件清单）
 scripts/init.sh                     # runner 依赖安装（apt + 预编 padjffs2/po2lmo）
 scripts/golang.sh                   # 生成 golang 外部 bootstrap 片段（跳过五级自举）
 scripts/diy.sh                      # feeds install 之后的自定义钩子（默认空操作）
@@ -60,9 +58,8 @@ scripts/diy.sh                      # feeds install 之后的自定义钩子（�
 
 ## 改配置
 
-**一个机型一个文件**：`configs/` 下每个 `<Target Profile>.config` 对应一个机型，工作流按
-`DEVICE` 直接 `cp configs/<DEVICE>.config .config`，**不会改文件里的任何一行**。
-要加插件，直接改对应机型文件的末尾：
+机型固定在 `configs/zte_f7005mv3.config`，工作流直接 `cp configs/zte_f7005mv3.config .config`，
+**不会改文件里的任何一行**。要加插件，直接改该文件末尾（现在已挂的自定义插件也在那里）：
 
 ```
 CONFIG_TARGET_zte=y
@@ -74,8 +71,11 @@ CONFIG_PACKAGE_luci-app-zte-iptv=y
 CONFIG_PACKAGE_luci-app-prism=y
 ```
 
-新增机型 = 往 `configs/` 加一个 `<Profile>.config`，再把它加到 workflow 的 `DEVICE` 下拉选项里。
-文件缺失或 `DEVICE_` 行与文件名不一致时，`make defconfig` 之后的校验会直接报错，不会编出别的设备的固件。
+`make defconfig` 之后会校验 `CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y` 确实在 `.config` 里，
+对不上就直接报错，不会拿错误配置往下编。
+
+将来真要换机型：把新机型的 `.config` 放进 `configs/`，同时改 workflow `env` 里的
+`DEVICE` 和 `CONFIG_FILE` 两个值即可（没有下拉菜单了）。
 
 feeds 保持上游原样：`feeds.conf.default` 里钉死了 packages / luci / routing / telephony 的
 commit，**不要替换**，否则编译结果脱离上游基线。要加自己的 feed 或做源码改动，写在
@@ -83,11 +83,10 @@ commit，**不要替换**，否则编译结果脱离上游基线。要加自己�
 
 ## 刷机前必读
 
-- 上游按机型的 TTL 刷机教程：<https://github.com/fxfall/ZWRT/blob/next/docs/ttl-flash-f7005mv3.md>
+- 上游 TTL 刷机教程（F7005MV3）：<https://github.com/fxfall/ZWRT/blob/next/docs/ttl-flash-f7005mv3.md>
 - 分区与红线总览：<https://github.com/fxfall/ZWRT/blob/next/docs/README.md>
 - 首次从原厂固件切到 ZWRT 前，**先完整备份所有原厂分区**（`u-boot` / `parameter tags` /
   `wlan` / `usercfg`）。PON 的 SN、MAC 与光模块校准数据只存在这些分区里，丢了固件无法恢复。
-- 上游提醒：`G7615` / `G7715V5` 目前只出 `initramfs.itb`（仅内存引导），不要当 sysupgrade 刷。
 
 ## 说明
 

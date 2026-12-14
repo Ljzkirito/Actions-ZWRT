@@ -9,6 +9,7 @@
 # 默认编译目标：ZTE ZXHN F7005MV3（zte_f7005mv3，subtarget zx279133）
 #   10G XG-PON / 10G-EPON 光口 + 1x 2.5G(RTL8221B) + 3x 1G，512 MiB 内存，
 #   256 MiB SPI-NAND：16 MiB kernel + 233 MiB 共享动态 UBI。
+#   本仓库只编这一个机型，机型由下面 env 的 DEVICE / CONFIG_FILE 固定。
 #
 # 工作流骨架来自 P3TERX/Actions-OpenWrt（MIT），硬盘释放思路来自
 # https://github.com/klttr/ActionsBuildOpenWRT
@@ -19,26 +20,6 @@ name: Build ZWRT
 on:
   workflow_dispatch:
     inputs:
-      DEVICE:
-        description: 'Target Profile（默认 ZTE ZXHN F7005MV3）'
-        default: 'zte_f7005mv3'
-        type: choice
-        options:
-          - 'zte_f7005mv3'
-          - 'zte_f7005tv3'
-          - 'zte_f7015tv3'
-          - 'zte_f7015uv3b'
-          - 'zte_f7615uv3b'
-          - 'zte_g7615av5'
-          - 'zte_g7615v2'
-          - 'zte_g7615'
-          - 'zte_g7715v5'
-          - 'zte_zxslc-sr1010'
-          - 'zte_zxslc-sr1010-max'
-          - 'star_sg350h'
-          - 'cmdc_hx5-9salite'
-          - 'skyworth_sk-d840n'
-          - 'skyworth_sk-d849n-cu'
       Cache:
         description: '使用缓存加速编译（toolchain/ccache，首次仍为完整编译）'
         default: false
@@ -48,8 +29,9 @@ env:
   # 上游源码与分支：next 分支为 ZWRT v4.0（ZFP V4.0）主线
   REPO_URL: https://github.com/fxfall/ZWRT
   REPO_BRANCH: next
-  # 机型配置目录：一个机型一个文件，文件名 = Target Profile 名
-  CONFIG_DIR: configs
+  # 唯一机型：Target Profile 名 = configs/ 下的文件名
+  DEVICE: zte_f7005mv3
+  CONFIG_FILE: zte_f7005mv3.config
   # 源码目录名（同时是 workspace 里的软链名）
   SRC_DIR: ZWRT
   # 上传整个 bin 目录（体积大、用途小，默认关闭）；固件目录与 Release 都会上传
@@ -125,7 +107,7 @@ jobs:
         echo "TOOLCHAIN_CONFIG=$RUNNER_TEMP/toolchain.config" >> "$GITHUB_ENV"
 
     # 宿主编译器 clang/llvm：预留给后期编 BPF 包（dae、mcfast 等）用，
-    # 由 configs/<DEVICE>.config 里的 CONFIG_BPF_TOOLCHAIN_HOST 指到 /opt/clang。
+    # 由 configs/zte_f7005mv3.config 里的 CONFIG_BPF_TOOLCHAIN_HOST 指到 /opt/clang。
     - name: Install LLVM toolchain
       uses: sbwml/actions@install-llvm
 
@@ -182,26 +164,15 @@ jobs:
         cd "$SRC_DIR"
         "$GITHUB_WORKSPACE/scripts/diy.sh"
 
-    # 机型配置一个机型一个文件：configs/<DEVICE>.config，直接拷成 .config，
-    # 不改里面的任何一行；最后把 golang.sh 产出的工具链片段追加在末尾。
+    # 单一机型：configs/$CONFIG_FILE 直接拷成 .config，不改里面的任何一行；
+    # 最后把 golang.sh 产出的工具链片段追加在末尾。
     - name: Prepare .config
-      env:
-        DEVICE: ${{ inputs.DEVICE }}
       run: |
         set -euo pipefail
-        DEVICE="${DEVICE:-zte_f7005mv3}"
-        CONFIG="$GITHUB_WORKSPACE/configs/${DEVICE}.config"
+        CONFIG="$GITHUB_WORKSPACE/configs/$CONFIG_FILE"
+        [ -f "$CONFIG" ] || { echo "错误：找不到机型配置 $CONFIG" >&2; exit 1; }
 
-        if [ ! -f "$CONFIG" ]; then
-          echo "错误：找不到机型配置 $CONFIG" >&2
-          echo "configs/ 里现有的机型配置：" >&2
-          for f in "$GITHUB_WORKSPACE"/configs/*.config; do
-            echo "  $(basename "$f" .config)" >&2
-          done
-          exit 1
-        fi
-
-        echo "机型: $DEVICE"
+        echo "机型: $DEVICE（$CONFIG_FILE）"
         cp "$CONFIG" "$SRC_DIR/.config"
 
         # 宿主 Go 作为 golang bootstrap 根的片段（Configure golang-bootstrap 步骤产出）
@@ -214,9 +185,9 @@ jobs:
         cd "$SRC_DIR"
         make defconfig
 
-        # 校验机型真的被选中了：文件名写错或符号名对不上时这里立刻失败
+        # 校验机型真的被选中了：configs/ 里的 DEVICE_ 行写错时这里立刻失败
         if ! grep -qx "CONFIG_TARGET_zte_zx279133_DEVICE_${DEVICE}=y" .config; then
-          echo "错误：$DEVICE 未被选中，检查 configs/${DEVICE}.config 的 DEVICE_ 行" >&2
+          echo "错误：$DEVICE 未被选中，检查 configs/$CONFIG_FILE 的 DEVICE_ 行" >&2
           grep -E '^CONFIG_TARGET_zte' .config || true
           exit 1
         fi
@@ -247,7 +218,7 @@ jobs:
         echo -e "$(nproc) thread compile"
         make -j$(nproc) || make -j1 V=s
         echo "status=success" >> $GITHUB_OUTPUT
-        echo "DEVICE_NAME=_${{ inputs.DEVICE }}" >> $GITHUB_ENV
+        echo "DEVICE_NAME=_$DEVICE" >> $GITHUB_ENV
         echo "FILE_DATE=_$(date +"%Y%m%d%H%M")" >> $GITHUB_ENV
 
     - name: Check space usage
@@ -299,21 +270,20 @@ jobs:
           SOURCE_LINK="$REPO_URL/tree/$REPO_BRANCH"
         fi
 
-        # 机型对应的刷机教程（上游 docs/ 下按机型命名）
-        DEVICE_ID="${{ inputs.DEVICE }}"
-        DOC_SLUG="${DEVICE_ID#zte_}"
-        DOC_SLUG="${DOC_SLUG//_/-}"
+        # 机型固定为 F7005MV3，上游 docs/ 下的刷机教程就是 ttl-flash-f7005mv3.md
+        DEVICE_ID="$DEVICE"
+        DOC_SLUG="f7005mv3"
 
         cat > release.txt <<EOF
-        ## ZWRT $DEVICE_ID $(date +"%Y.%m.%d-%H:%M")
+        ## ZWRT ZXHN F7005MV3 $(date +"%Y.%m.%d-%H:%M")
 
         ### 构建信息
         - 源码仓库: $REPO_URL
         - 源码分支: [$REPO_BRANCH]($REPO_URL/tree/$REPO_BRANCH)
         - 源码 Commit: [$SOURCE_COMMIT]($SOURCE_LINK)
-        - 配置文件: $CONFIG_DIR/$DEVICE_ID.config
+        - 配置文件: configs/$CONFIG_FILE
         - 内核版本: $KERNEL_VERSION
-        - 目标机型: ${{ inputs.DEVICE }}
+        - 目标机型: ZTE ZXHN F7005MV3（$DEVICE_ID）
         - 编译缓存: ${{ inputs.Cache }}
 
         ### 产物
@@ -324,9 +294,9 @@ jobs:
         ### 刷机前必读
         - 上游刷机教程（TTL）：[$REPO_URL/blob/$REPO_BRANCH/docs/ttl-flash-$DOC_SLUG.md]($REPO_URL/blob/$REPO_BRANCH/docs/ttl-flash-$DOC_SLUG.md)
         - 整机分区与红线说明：[$REPO_URL/blob/$REPO_BRANCH/docs/README.md]($REPO_URL/blob/$REPO_BRANCH/docs/README.md)
-        - 分区红线：各机型分区方案见上游 docs/README.md；首次刷写务必先备份原厂全部分区
-          （u-boot / parameter tags / wlan / usercfg 校准），PON 的 SN、MAC 与光校准数据
-          只存在这些分区里，丢失后无法用固件恢复。
+        - 分区方案：16 MiB \`kernel\` + 233 MiB 共享动态 UBI（\`ubi0:rootfs\` + \`ubi0:rootfs_data\`）。
+          首次刷写务必先备份原厂全部分区（u-boot / parameter tags / wlan / usercfg 校准），
+          PON 的 SN、MAC 与光校准数据只存在这些分区里，丢失后无法用固件恢复。
         EOF
 
         echo "status=success" >> $GITHUB_OUTPUT
