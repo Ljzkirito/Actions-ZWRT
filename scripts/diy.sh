@@ -27,4 +27,26 @@ echo "[diy] cwd=$(pwd)"
 # 4) 固定版本号 / 发行标识
 #    sed -i 's/^VERSION_NUMBER:=.*/VERSION_NUMBER:=25.12-SNAPSHOT/' include/version.mk
 
+# ---------------------------------------------------------------------------
+# 无条件替换：SmartDNS / Argon 主题 / Rust
+# ---------------------------------------------------------------------------
+# 替换 SmartDNS：换成预编译的 smartdns-lite（含 WebUI），并清掉 feeds 里同名的旧 LuCI
+git clone --depth=1 -b lite https://github.com/Ljzkirito/smartdns-openwrt package/smartdns-custom
+rm -rf feeds/luci/applications/luci-app-smartdns
+rm -rf feeds/packages/net/smartdns
+
+# 替换 luci-theme-argon：feeds 里版本偏旧，改用上游 master
+rm -rf feeds/luci/themes/luci-theme-argon && echo "removed feeds/luci/themes/luci-theme-argon"
+git clone https://github.com/jerrykuku/luci-theme-argon.git feeds/luci/themes/luci-theme-argon
+# 去掉可能存在的 argon 配置页，避免与本仓库配置集冲突
+if [ -d feeds/luci/applications/luci-app-argon-config ]; then
+  echo "Found luci-app-argon-config, removing ..."
+  rm -rf feeds/luci/applications/luci-app-argon-config
+  find package/feeds -xtype l -delete 2>/dev/null || true
+fi
+
+# 换 Rust 工具链：上游定期清理LLVM artifacts使得llvm.download-ci-llvm = true失败
+rm -rf feeds/packages/lang/rust && echo "Update rust latest version"
+git clone https://github.com/sbwml/packages_lang_rust feeds/packages/lang/rust
+
 echo "[diy] done (no-op by default)"
