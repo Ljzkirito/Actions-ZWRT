@@ -106,22 +106,6 @@ jobs:
           "$RUNNER_TEMP/toolchain.config" "$GOLANG_BOOTSTRAP_ROOT"
         echo "TOOLCHAIN_CONFIG=$RUNNER_TEMP/toolchain.config" >> "$GITHUB_ENV"
 
-    # 宿主编译器 clang/llvm：预留给后期编 BPF 包（dae、mcfast 等）用，
-    # 由仓库根的 zte_f7005mv3.config 里的 CONFIG_BPF_TOOLCHAIN_HOST 指到 /opt/clang。
-    - name: Install LLVM toolchain
-      uses: sbwml/actions@install-llvm
-
-    # action 只跑了一句 clang --version：既不做完整性校验，也不确认 bpf.mk 实际
-    # 要的另外四件（llc / opt / llvm-dis / llvm-strip）和 BPF 后端在不在。
-    # 缺了会在几十分钟后的包编译里报 "xxx-not-found"，这里几行提前失败。
-    - name: Verify LLVM toolchain
-      run: |
-        for t in clang llc opt llvm-dis llvm-strip; do
-          [ -x "/opt/clang/bin/$t" ] || { echo "错误：缺少 /opt/clang/bin/$t" >&2; exit 1; }
-        done
-        /opt/clang/bin/clang --target=bpfel -dM -E - </dev/null >/dev/null
-        /opt/clang/bin/clang --version | head -n 1
-
     # 部分包在镜像里会调用 upx，装了才不会被静默跳过
     - name: Install latest UPX
       uses: crazy-max/ghaction-upx@v4
@@ -193,6 +177,8 @@ jobs:
         fi
         echo "--------------------------机型相关配置--------------------------"
         grep -E '^CONFIG_TARGET_(zte|MULTI_PROFILE)' .config || true
+        echo "--------------------------BPF toolchain--------------------------"
+        grep -E 'BPF_TOOLCHAIN|USE_LLVM' .config || true
         echo "--------------------------golang bootstrap--------------------------"
         grep -E 'GOLANG_BUILD_BOOTSTRAP|GOLANG_EXTERNAL_BOOTSTRAP_ROOT' .config || true
         echo "配置项总数: $(wc -l < .config)"
