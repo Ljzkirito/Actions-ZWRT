@@ -28,6 +28,42 @@ echo "[diy] cwd=$(pwd)"
 #    sed -i 's/^VERSION_NUMBER:=.*/VERSION_NUMBER:=25.12-SNAPSHOT/' include/version.mk
 
 # ---------------------------------------------------------------------------
+# 上游仓库地址（换镜像或换分支改这里）
+# ---------------------------------------------------------------------------
+SMALL_REPO="https://github.com/kenzok8/small"
+
+# ---------------------------------------------------------------------------
+# 删掉 feeds 中与本地克隆重复的包
+# ---------------------------------------------------------------------------
+# feeds install -a 会把 feeds 里的包软链到 package/feeds/<feed>/<pkg>。本地再
+# 克隆一份同名包，就会出现两个 Makefile 提供同一个包名，构建时随机取其中一个，
+# 所以先删掉 feeds 里的那份，再清掉指向它的失效软链（-xtype l）。
+remove_feed_duplicates() {
+  local repo_dir="$1" pkgdir pkgname
+  if [ -d "$repo_dir" ]; then
+    for pkgdir in "$repo_dir"/*/; do
+      [ -f "$pkgdir/Makefile" ] || continue
+      pkgname=$(basename "$pkgdir")
+      [ -n "$pkgname" ] || continue
+      find feeds -type d -name "$pkgname" -prune \
+        -exec sh -c '[ -f "$1/Makefile" ] && rm -rf "$1" && echo "removed $1"' _ {} \; 2>/dev/null || true
+    done
+  fi
+  # 清掉 feeds install -a 留下、已经指向被删目录的软链。
+  find package/feeds -xtype l -delete 2>/dev/null || true
+}
+
+# ---------------------------------------------------------------------------
+# 引入 kenzok8/small 插件源
+# ---------------------------------------------------------------------------
+# 直接克隆进 package/ 下（构建会递归扫描 package/），不需要再 feeds install。
+# 与 feeds 重名的包会删掉 feeds 里的那份，保证本地这份是唯一的一份。
+rm -rf package/small
+git clone --depth=1 "$SMALL_REPO" package/small
+remove_feed_duplicates package/small
+echo "[diy] 已引入 kenzok8/small: $(find package/small -mindepth 2 -maxdepth 2 -name Makefile | wc -l) 个包"
+
+# ---------------------------------------------------------------------------
 # 无条件替换：SmartDNS / Argon 主题 / Rust
 # ---------------------------------------------------------------------------
 # 替换 SmartDNS：换成预编译的 smartdns-lite（含 WebUI），并清掉 feeds 里同名的旧 LuCI
