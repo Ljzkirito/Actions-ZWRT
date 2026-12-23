@@ -148,6 +148,13 @@ jobs:
         cd "$SRC_DIR"
         "$GITHUB_WORKSPACE/scripts/diy.sh"
 
+    # 用 mayaxcn/china-ip-list 最新数据刷新 luci-app-prism 内置的区域地址表，
+    # 使新刷入的固件直接带有最新的 cn_ipv4.txt / cn_ipv6.txt（失败保留原文件）
+    - name: Update Prism regional CIDR tables
+      run: |
+        cd "$SRC_DIR"
+        bash "$GITHUB_WORKSPACE/scripts/update-prism-cidr.sh"
+
     # 单一机型：仓库根的 $CONFIG_FILE 直接拷成 .config，不改里面的任何一行；
     # 最后把 golang.sh 产出的工具链片段追加在末尾。
     - name: Prepare .config
