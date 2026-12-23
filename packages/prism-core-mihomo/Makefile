@@ -4,6 +4,8 @@
 # 带 ZTE ZX279133/ZX279132 BTTL SEC 全算法硬件卸载等定制补丁，直接装到
 # /etc/prism/core/mihomo，luci-app-prism 默认即会优先加载该路径
 # （ZWRT 的 zx279133 subtarget 同时覆盖 ZX279133 与 ZX279132）。
+# 上游资产是 UPX 压缩过的 ELF；编译阶段用宿主 upx -d 脱壳后再安装，避免
+# 运行时自解压占用内存，并支持 file-backed demand paging。
 
 include $(TOPDIR)/rules.mk
 
@@ -30,11 +32,12 @@ endef
 
 define Package/prism-core-mihomo/description
   Prebuilt arm64 Mihomo core from v62p7w24s9-pixel/mihomo-zte
-  (v1.19.34-zxsec.5, static, with_gvisor, UPX 5.3.1 --lzma) with ZTE
-  ZX279133/ZX279132 BTTL SEC full-algorithm hardware offload
-  (AES-128/192/256-GCM, AES-128-CCM, AES-CTR, AES-CBC, HMAC-SHA256),
-  TLS 1.3 KeyUpdate re-upgrade, VLESS Vision direct release, AES cipher
-  priority on non-FEAT_AES ARM64 and /zxsec telemetry API. Installed to
+  (v1.19.34-zxsec.5, static, with_gvisor) with ZTE ZX279133/ZX279132 BTTL
+  SEC full-algorithm hardware offload (AES-128/192/256-GCM, AES-128-CCM,
+  AES-CTR, AES-CBC, HMAC-SHA256), TLS 1.3 KeyUpdate re-upgrade, VLESS
+  Vision direct release, AES cipher priority on non-FEAT_AES ARM64 and
+  /zxsec telemetry API. The upstream UPX packer is removed at build time
+  (upx -d) to avoid runtime self-extraction memory overhead. Installed to
   /etc/prism/core/mihomo so luci-app-prism uses it directly instead of
   downloading a core at runtime.
 endef
@@ -42,6 +45,11 @@ endef
 define Build/Prepare
 	mkdir -p $(PKG_BUILD_DIR)
 	gzip -dc $(DL_DIR)/$(PKG_SOURCE) > $(PKG_BUILD_DIR)/mihomo
+	command -v upx >/dev/null 2>&1 || { \
+		echo "ERROR: host upx not found (needed to unpack UPX-packed mihomo-zte)"; \
+		exit 1; \
+	}
+	upx -d -q $(PKG_BUILD_DIR)/mihomo
 	chmod 0755 $(PKG_BUILD_DIR)/mihomo
 endef
 
