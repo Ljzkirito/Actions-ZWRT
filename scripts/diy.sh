@@ -26,7 +26,6 @@ rm -rf package/daede/{ci,docs,scripts,.github}
 rm -rf package/network/services/dae
 rm -rf feeds/packages/net/{dae,daed,honk}
 rm -rf feeds/luci/applications/{luci-app-dae,luci-app-daed,luci-app-honk}
-find package/feeds -xtype l -delete 2>/dev/null || true
 
 # ---------------------------------------------------------------------------
 # 本地预编译包：Prism 定制 BTTL SEC 硬件加速核心
@@ -42,7 +41,7 @@ done
 echo "[diy] 已复制本地包: prism-core-mihomo prism-core-singbox"
 
 # ---------------------------------------------------------------------------
-# 无条件替换：SmartDNS / Argon 主题 / Rust
+# 无条件替换：SmartDNS / Argon 主题 / Go / Rust
 # ---------------------------------------------------------------------------
 # 替换 SmartDNS：换成预编译的 smartdns-lite（含 WebUI），并清掉 feeds 里同名的旧 LuCI
 git clone --depth=1 -b lite https://github.com/Ljzkirito/smartdns-openwrt package/smartdns-custom
@@ -56,11 +55,15 @@ git clone https://github.com/jerrykuku/luci-theme-argon.git feeds/luci/themes/lu
 if [ -d feeds/luci/applications/luci-app-argon-config ]; then
   echo "Found luci-app-argon-config, removing ..."
   rm -rf feeds/luci/applications/luci-app-argon-config
-  find package/feeds -xtype l -delete 2>/dev/null || true
 fi
+
+# 换 Go 最新工具链
+rm -rf feeds/packages/lang/golang && echo "Update golang latest version"
+git clone --depth=1 https://github.com/sbwml/packages_lang_golang feeds/packages/lang/golang
 
 # 换 Rust 工具链：上游定期清理LLVM artifacts使得llvm.download-ci-llvm = true失败
 rm -rf feeds/packages/lang/rust && echo "Update rust latest version"
 git clone https://github.com/sbwml/packages_lang_rust feeds/packages/lang/rust
 
+find package/feeds -xtype l -delete 2>/dev/null || true
 echo "[diy] done"
