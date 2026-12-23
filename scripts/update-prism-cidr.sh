@@ -10,7 +10,8 @@
 # 初始副本，使新刷入的固件自带最新的区域直连地址表。
 #
 # 源与 Prism 运行时 update-chnroute 的默认源一致（mayaxcn/china-ip-list）：
-#   默认 jsDelivr CDN，失败时回退 GitHub Raw / jsDelivr 备用域名。
+#   默认 GitHub Raw（CI runner 在境外，直连最快），失败时回退 jsDelivr CDN
+#   与 jsDelivr 备用域名。
 # 任一文件下载或校验失败时保留仓库自带版本，只告警不中断构建。
 #
 # 用法：
@@ -43,13 +44,13 @@ V4_MIN=200
 V6_MIN=20
 
 V4_URLS=(
-	"${PRISM_CHN4_URL:-https://testingcf.jsdelivr.net/gh/mayaxcn/china-ip-list@master/chnroute.txt}"
-	"https://raw.githubusercontent.com/mayaxcn/china-ip-list/master/chnroute.txt"
+	"${PRISM_CHN4_URL:-https://raw.githubusercontent.com/mayaxcn/china-ip-list/master/chnroute.txt}"
+	"https://testingcf.jsdelivr.net/gh/mayaxcn/china-ip-list@master/chnroute.txt"
 	"https://cdn.jsdelivr.net/gh/mayaxcn/china-ip-list@master/chnroute.txt"
 )
 V6_URLS=(
-	"${PRISM_CHN6_URL:-https://testingcf.jsdelivr.net/gh/mayaxcn/china-ip-list@master/chnroute_v6.txt}"
-	"https://raw.githubusercontent.com/mayaxcn/china-ip-list/master/chnroute_v6.txt"
+	"${PRISM_CHN6_URL:-https://raw.githubusercontent.com/mayaxcn/china-ip-list/master/chnroute_v6.txt}"
+	"https://testingcf.jsdelivr.net/gh/mayaxcn/china-ip-list@master/chnroute_v6.txt"
 	"https://cdn.jsdelivr.net/gh/mayaxcn/china-ip-list@master/chnroute_v6.txt"
 )
 
