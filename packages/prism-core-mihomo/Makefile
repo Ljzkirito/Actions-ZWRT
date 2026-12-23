@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# 预编译的 Mihomo 定制核心（v62p7w24s9-pixel/mihomo-zte）
+# 带 ZTE ZX279133 BTTL SEC 硬件加速等定制补丁，直接装到
+# /etc/prism/core/mihomo，luci-app-prism 默认即会优先加载该路径。
+
+include $(TOPDIR)/rules.mk
+
+PKG_NAME:=prism-core-mihomo
+PKG_VERSION:=1.19.34-zxsec.5
+PKG_RELEASE:=1
+PKG_LICENSE:=GPL-3.0-only
+
+PKG_SOURCE:=mihomo-linux-arm64-v$(PKG_VERSION).gz
+PKG_SOURCE_URL:=https://github.com/v62p7w24s9-pixel/mihomo-zte/releases/download/v$(PKG_VERSION)
+PKG_HASH:=7ec63a1d8c813b3fea314e4a2080713f8868135aefe3d3be314cb9f0031c907c
+
+PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
+
+include $(INCLUDE_DIR)/package.mk
+
+define Package/prism-core-mihomo
+  SECTION:=net
+  CATEGORY:=Network
+  SUBMENU:=Web Servers/Proxies
+  TITLE:=Prebuilt ZTE BTTL SEC accelerated Mihomo core for Prism
+  DEPENDS:=@TARGET_zte_zx279133
+endef
+
+define Package/prism-core-mihomo/description
+  Prebuilt arm64 Mihomo core from v62p7w24s9-pixel/mihomo-zte with ZTE
+  ZX279133 BTTL SEC hardware crypto acceleration and Prism-specific
+  adaptations. Installed to /etc/prism/core/mihomo so luci-app-prism uses
+  it directly instead of downloading a core at runtime.
+endef
+
+define Build/Prepare
+	mkdir -p $(PKG_BUILD_DIR)
+	gzip -dc $(DL_DIR)/$(PKG_SOURCE) > $(PKG_BUILD_DIR)/mihomo
+	chmod 0755 $(PKG_BUILD_DIR)/mihomo
+endef
+
+define Build/Compile
+endef
+
+define Package/prism-core-mihomo/install
+	$(INSTALL_DIR) $(1)/etc/prism/core
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/mihomo $(1)/etc/prism/core/mihomo
+endef
+
+$(eval $(call BuildPackage,prism-core-mihomo))

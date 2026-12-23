@@ -64,6 +64,19 @@ remove_feed_duplicates package/small
 echo "[diy] 已引入 kenzok8/small: $(find package/small -mindepth 2 -maxdepth 2 -name Makefile | wc -l) 个包"
 
 # ---------------------------------------------------------------------------
+# 本地预编译包：Prism 定制 BTTL SEC 硬件加速核心
+# ---------------------------------------------------------------------------
+# Actions-ZWRT 仓库根下 packages/ 里维护预编译核心的 OpenWrt 包定义，
+# 克隆下来的 ZWRT 源码树本身没有它们；复制进 package/ 后 make defconfig
+# 会扫描并把配置里勾选的 prism-core-* 纳入固件。
+LOCAL_PKG_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/../packages" && pwd)"
+for pkg in prism-core-mihomo prism-core-singbox; do
+  rm -rf "package/$pkg"
+  cp -a "$LOCAL_PKG_SRC/$pkg" "package/$pkg"
+done
+echo "[diy] 已复制本地包: prism-core-mihomo prism-core-singbox"
+
+# ---------------------------------------------------------------------------
 # 无条件替换：SmartDNS / Argon 主题 / Rust
 # ---------------------------------------------------------------------------
 # 替换 SmartDNS：换成预编译的 smartdns-lite（含 WebUI），并清掉 feeds 里同名的旧 LuCI
@@ -85,4 +98,4 @@ fi
 rm -rf feeds/packages/lang/rust && echo "Update rust latest version"
 git clone https://github.com/sbwml/packages_lang_rust feeds/packages/lang/rust
 
-echo "[diy] done (no-op by default)"
+echo "[diy] done"
