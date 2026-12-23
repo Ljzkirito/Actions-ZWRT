@@ -10,15 +10,16 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=prism-core-mihomo
-PKG_VERSION:=1.19.34-zxsec.5
-PKG_RELEASE:=1
+# 上游发布标签为 v<PKG_VERSION>-zxsec.<PKG_RELEASE>；包版本为 <PKG_VERSION>-r<PKG_RELEASE>
+PKG_VERSION:=1.19.34
+PKG_RELEASE:=5
 PKG_LICENSE:=GPL-3.0-only
 
-PKG_SOURCE:=mihomo-linux-arm64-v$(PKG_VERSION).gz
-PKG_SOURCE_URL:=https://github.com/v62p7w24s9-pixel/mihomo-zte/releases/download/v$(PKG_VERSION)
+PKG_SOURCE:=mihomo-linux-arm64-v$(PKG_VERSION)-zxsec.$(PKG_RELEASE).gz
+PKG_SOURCE_URL:=https://github.com/v62p7w24s9-pixel/mihomo-zte/releases/download/v$(PKG_VERSION)-zxsec.$(PKG_RELEASE)
 PKG_HASH:=7ec63a1d8c813b3fea314e4a2080713f8868135aefe3d3be314cb9f0031c907c
 
-PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
+PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)-zxsec.$(PKG_RELEASE)
 
 include $(INCLUDE_DIR)/package.mk
 

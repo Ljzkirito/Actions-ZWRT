@@ -8,15 +8,16 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=prism-core-singbox
-PKG_VERSION:=1.14.8-zxsec.2
-PKG_RELEASE:=1
+# 上游发布标签为 v<PKG_VERSION>-zxsec.<PKG_RELEASE>；包版本为 <PKG_VERSION>-r<PKG_RELEASE>
+PKG_VERSION:=1.14.8
+PKG_RELEASE:=2
 PKG_LICENSE:=GPL-3.0-or-later
 
-PKG_SOURCE:=sing-box-linux-arm64-$(PKG_VERSION).gz
-PKG_SOURCE_URL:=https://github.com/v62p7w24s9-pixel/sing-box-zte/releases/download/v$(PKG_VERSION)
+PKG_SOURCE:=sing-box-linux-arm64-$(PKG_VERSION)-zxsec.$(PKG_RELEASE).gz
+PKG_SOURCE_URL:=https://github.com/v62p7w24s9-pixel/sing-box-zte/releases/download/v$(PKG_VERSION)-zxsec.$(PKG_RELEASE)
 PKG_HASH:=158bba887469a95347dc6589e763a6e1224cf509a0d0204292cfbf5a91f91503
 
-PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
+PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)-zxsec.$(PKG_RELEASE)
 
 include $(INCLUDE_DIR)/package.mk
 
