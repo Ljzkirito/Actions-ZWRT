@@ -13,55 +13,20 @@ set -e
 
 echo "[diy] cwd=$(pwd)"
 
-# 1) 追加一个自定义 feed（例如 kenzok8 的插件集），然后重新 install 该 feed
-#    echo 'src-git kenzok8 https://github.com/kenzok8/openwrt-packages.git' >> feeds.conf.default
-#    ./scripts/feeds update kenzok8
-#    ./scripts/feeds install -a -p kenzok8
-
-# 2) 删除不想要的默认包（改的是源码树里的 Package/install，或直接改 .config）
-#    sed -i '/luci-app-zte-sqm/d' target/linux/zte/image/pon-onus.mk
-
-# 3) 打补丁 / 改源码：现在没有独立的 patch 步骤，直接在这里 patch -p1 或 sed
-#    patch -p1 --batch --forward < /path/to/0001-xxx.patch
-
-# 4) 固定版本号 / 发行标识
-#    sed -i 's/^VERSION_NUMBER:=.*/VERSION_NUMBER:=25.12-SNAPSHOT/' include/version.mk
-
 # ---------------------------------------------------------------------------
 # 上游仓库地址（换镜像或换分支改这里）
 # ---------------------------------------------------------------------------
-SMALL_REPO="https://github.com/kenzok8/small"
+HONK_REPO="https://github.com/kenzok8/openwrt-honk"
+DAEDE_REPO="https://github.com/kenzok8/openwrt-daede"
 
-# ---------------------------------------------------------------------------
-# 删掉 feeds 中与本地克隆重复的包
-# ---------------------------------------------------------------------------
-# feeds install -a 会把 feeds 里的包软链到 package/feeds/<feed>/<pkg>。本地再
-# 克隆一份同名包，就会出现两个 Makefile 提供同一个包名，构建时随机取其中一个，
-# 所以先删掉 feeds 里的那份，再清掉指向它的失效软链（-xtype l）。
-remove_feed_duplicates() {
-  local repo_dir="$1" pkgdir pkgname
-  if [ -d "$repo_dir" ]; then
-    for pkgdir in "$repo_dir"/*/; do
-      [ -f "$pkgdir/Makefile" ] || continue
-      pkgname=$(basename "$pkgdir")
-      [ -n "$pkgname" ] || continue
-      find feeds -type d -name "$pkgname" -prune \
-        -exec sh -c '[ -f "$1/Makefile" ] && rm -rf "$1" && echo "removed $1"' _ {} \; 2>/dev/null || true
-    done
-  fi
-  # 清掉 feeds install -a 留下、已经指向被删目录的软链。
-  find package/feeds -xtype l -delete 2>/dev/null || true
-}
-
-# ---------------------------------------------------------------------------
-# 引入 kenzok8/small 插件源
-# ---------------------------------------------------------------------------
-# 直接克隆进 package/ 下（构建会递归扫描 package/），不需要再 feeds install。
-# 与 feeds 重名的包会删掉 feeds 里的那份，保证本地这份是唯一的一份。
-rm -rf package/small
-git clone --depth=1 "$SMALL_REPO" package/small
-remove_feed_duplicates package/small
-echo "[diy] 已引入 kenzok8/small: $(find package/small -mindepth 2 -maxdepth 2 -name Makefile | wc -l) 个包"
+git clone --depth=1 "$HONK_REPO" package/honk
+git clone --depth=1 "$DAEDE_REPO" package/daede
+rm -rf package/honk/{ci,docs,scripts,.github}
+rm -rf package/daede/{ci,docs,scripts,.github}
+rm -rf package/network/services/dae
+rm -rf feeds/packages/net/{dae,daed,honk}
+rm -rf feeds/luci/applications/{luci-app-dae,luci-app-daed,luci-app-honk}
+find package/feeds -xtype l -delete 2>/dev/null || true
 
 # ---------------------------------------------------------------------------
 # 本地预编译包：Prism 定制 BTTL SEC 硬件加速核心
