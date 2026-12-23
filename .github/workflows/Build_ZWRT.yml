@@ -24,6 +24,10 @@ on:
         description: '使用缓存加速编译（toolchain/ccache，首次仍为完整编译）'
         default: false
         type: boolean
+      ZTE_IPTV:
+        description: '编译 ZTE 专用 IPTV 插件（luci-app-zte-iptv）'
+        default: false
+        type: boolean
 
 env:
   # 上游源码与分支：next 分支为 ZWRT v4.0（ZFP V4.0）主线
@@ -175,6 +179,14 @@ jobs:
         # defconfig 把上游默认值（DEVICE_PACKAGES、ZTE 平台 selects 等）补全
         cd "$SRC_DIR"
         make defconfig
+
+        # ZTE 专用 IPTV 插件：勾选时启用，否则显式关闭（追加在 defconfig 之后，避免被覆盖）
+        if [ "${{ inputs.ZTE_IPTV }}" = "true" ]; then
+          echo "CONFIG_PACKAGE_luci-app-zte-iptv=y" >> .config
+        else
+          echo "# CONFIG_PACKAGE_luci-app-zte-iptv is not set" >> .config
+        fi
+        grep -n 'luci-app-zte-iptv' .config || true
 
         # 校验机型真的被选中了：机型配置文件里的 DEVICE_ 行写错时这里立刻失败
         if ! grep -qx "CONFIG_TARGET_zte_zx279133_DEVICE_${DEVICE}=y" .config; then

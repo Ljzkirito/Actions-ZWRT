@@ -70,9 +70,12 @@ CONFIG_TARGET_zte_zx279133=y
 CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y
 
 # 例：追加仓库内置插件
-CONFIG_PACKAGE_luci-app-zte-iptv=y
 CONFIG_PACKAGE_luci-app-prism=y
 ```
+
+ZTE 专用 IPTV 插件（`luci-app-zte-iptv`）由 workflow 的 `ZTE_IPTV` 勾选项控制：
+勾选时在 `make defconfig` 之后追加 `CONFIG_PACKAGE_luci-app-zte-iptv=y`，
+不勾选则追加 `# CONFIG_PACKAGE_luci-app-zte-iptv is not set`，不再写在 `zte_f7005mv3.config` 里。
 
 `make defconfig` 之后会校验 `CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y` 确实在 `.config` 里，
 对不上就直接报错，不会拿错误配置往下编。
