@@ -63,7 +63,14 @@ apt-get "${APT_OPTS[@]}" update || {
 
 echo "[INFO] Installing dependencies..."
 
-# 构建 OpenWrt/ImmortalWrt 所需的基础依赖。
+# 构建 OpenWrt/ImmortalWrt 所需的基础依赖，对照 ZWRT
+# docs/build-and-packages/build-guide.md 的 apt 清单逐项核对；指南里的几个名字在
+# Ubuntu 26.04 已变化，这里统一换成实际提供者，避免装到空壳/虚拟包：
+#   - mkisofs、p7zip、p7zip-full 是虚拟包 → 实际安装 genisoimage、7zip（7zip 提供 7z/7za/p7zip）
+#   - gnutls-dev、libz-dev 是虚拟包 → 实际安装 libgnutls28-dev、zlib1g-dev
+#   - clang / llvm / lld（无版本元包）→ 下文显式安装的 clang-22 / llvm-22 / lld-22 并软链
+#   - upx-ucl → 不装，workflow 的 crazy-max/ghaction-upx 已提供 upx
+#   - uglifyjs → 不装，luci.mk 的 JS 压缩用 jsmin（host C 工具），与 node 无关
 # gcc-multilib / libc6-dev-i386：部分 host 工具（如 grub、部分 x86 代码）需要 32 位支持。
 apt-get "${APT_OPTS[@]}" install \
 	7zip ack antlr3 asciidoc autoconf automake autopoint binutils bison \
