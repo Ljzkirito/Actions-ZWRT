@@ -12,11 +12,12 @@
 #   - 不安装 go / node：宿主 Go 由 workflow 的 actions/setup-go 提供，
 #     LuCI 的 JS 压缩用 luci.mk 里的 jsmin（host C 工具），与 node 无关
 #   - 不预装 upx：workflow 的 crazy-max/ghaction-upx 已经装好 upx
-#   - LLVM 23：参照 ImmortalWrt 的 init_build_environment.sh，添加 apt.llvm.org 的
-#     llvm-toolchain-resolute-23 源，安装 clang-23 / llvm-23 / lld-23 及 dev 包，
-#     再把 /usr/lib/llvm-23/bin/* 软链到 /usr/bin、/usr/lib/llvm -> llvm-23；
-#     dae、mcfast 这类 eBPF 包通过 CONFIG_BPF_TOOLCHAIN_HOST=y 直接使用这套宿主
-#     LLVM 23（bpf.mk 按版本号找 opt-23 / llc-23 / llvm-dis-23 / llvm-strip-23）
+#   - LLVM 22：Ubuntu 26.04 (resolute) 官方源（universe）已收录 llvm-22 / clang-22 /
+#     lld-22（22.1.2），直接从官方源安装 clang-22 / llvm-22 / lld-22 及 dev 包，
+#     不引入 apt.llvm.org 第三方源；再把 /usr/lib/llvm-22/bin/* 软链到 /usr/bin、
+#     /usr/lib/llvm -> llvm-22；dae、mcfast 这类 eBPF 包通过
+#     CONFIG_BPF_TOOLCHAIN_HOST=y 直接使用这套宿主 LLVM 22（bpf.mk 按版本号找
+#     opt-22 / llc-22 / llvm-dis-22 / llvm-strip-22）
 #   - padjffs2 / po2lmo 预编（可选）：镜像里没有这两个 host 工具，预编可省下
 #     一次源码编译；拉取失败只告警，不影响后续 make 自行编译
 #
@@ -51,20 +52,8 @@ VERSION_CODENAME="$(. /etc/os-release && echo "${VERSION_CODENAME:-}")"
 	exit 1
 }
 
-# ---------------------------------------------------------------------------
-# LLVM 23 软件源（apt.llvm.org）
-# Ubuntu 26.04 (resolute) 官方源不带 LLVM 23。参照 ImmortalWrt 的
-# init_build_environment.sh，给 resolute 添加 llvm-toolchain-resolute-23 仓库，
-# 用 llvm-snapshot.gpg.key 做 signed-by 校验；必须在 apt-get update 之前建好。
-# ---------------------------------------------------------------------------
-echo "[INFO] Adding LLVM 23 apt repository..."
-install -d -m 0755 /etc/apt/keyrings
-curl -fsSL --retry 3 "https://apt.llvm.org/llvm-snapshot.gpg.key" \
-	-o /etc/apt/keyrings/llvm-toolchain.asc
-cat > /etc/apt/sources.list.d/llvm-toolchain.list <<-EOF
-	deb [signed-by=/etc/apt/keyrings/llvm-toolchain.asc] https://apt.llvm.org/resolute/ llvm-toolchain-resolute-23 main
-EOF
-
+# 不再添加 apt.llvm.org 等第三方源：LLVM 22 已由 Ubuntu 26.04 (resolute) 官方源
+# universe 提供（22.1.2），直接用镜像自带的官方源即可。
 echo "[INFO] Updating apt source lists..."
 apt-get "${APT_OPTS[@]}" update || {
 	echo "[WARN] apt update 失败，5 秒后重试一次..."
@@ -95,29 +84,29 @@ echo "  gcc : $(gcc -dumpversion) ($(gcc -dumpmachine))"
 echo "  g++ : $(g++ -dumpversion)"
 
 # ---------------------------------------------------------------------------
-# LLVM 23 工具链（apt.llvm.org）
-# 包本身装到 /usr/lib/llvm-23/ 并生成 /usr/bin/*-23 软链；这里按上游脚本再做
+# LLVM 22 工具链（Ubuntu 官方源）
+# 包本身装到 /usr/lib/llvm-22/ 并生成 /usr/bin/*-22 软链；这里按上游脚本再做
 # 两步：把 bin 下每个工具软链成无版本名（clang/opt/llc/llvm-dis/llvm-strip…），
-# 以及 /usr/lib/llvm -> llvm-23，供依赖未带版本号工具名的构建脚本使用。
+# 以及 /usr/lib/llvm -> llvm-22，供依赖未带版本号工具名的构建脚本使用。
 # ---------------------------------------------------------------------------
-echo "[INFO] Installing LLVM 23 toolchain..."
+echo "[INFO] Installing LLVM 22 toolchain..."
 apt-get "${APT_OPTS[@]}" install \
-	clang-23 llvm-23 lld-23 libclang-23-dev liblld-23-dev
+	clang-22 llvm-22 lld-22 libclang-22-dev liblld-22-dev
 
-LLVM_BIN="/usr/lib/llvm-23/bin"
-[ -x "$LLVM_BIN/clang" ] || { echo "[ERROR] LLVM 23 安装不完整：缺少 $LLVM_BIN/clang" >&2; exit 1; }
+LLVM_BIN="/usr/lib/llvm-22/bin"
+[ -x "$LLVM_BIN/clang" ] || { echo "[ERROR] LLVM 22 安装不完整：缺少 $LLVM_BIN/clang" >&2; exit 1; }
 for i in "$LLVM_BIN"/*; do
 	ln -svf "$i" "/usr/bin/${i##*/}"
 done
-ln -svf "/usr/lib/llvm-23" "/usr/lib/llvm"
+ln -svf "/usr/lib/llvm-22" "/usr/lib/llvm"
 
-for t in clang clang-23 clang++ opt opt-23 llc llc-23 llvm-dis llvm-dis-23 llvm-strip llvm-strip-23; do
+for t in clang clang-22 clang++ opt opt-22 llc llc-22 llvm-dis llvm-dis-22 llvm-strip llvm-strip-22; do
 	command -v "$t" >/dev/null || { echo "[ERROR] 缺少 /usr/bin/$t" >&2; exit 1; }
 done
 /usr/bin/clang --version | head -n 1
 /usr/bin/clang --target=bpfel -dM -E - </dev/null >/dev/null
 /usr/bin/llc --version | grep -Eq '^[[:space:]]+bpf(el|eb)?([[:space:]]|$)' || {
-	echo "[ERROR] LLVM 23 缺少 BPF 后端" >&2
+	echo "[ERROR] LLVM 22 缺少 BPF 后端" >&2
 	/usr/bin/llc --version
 	exit 1
 }

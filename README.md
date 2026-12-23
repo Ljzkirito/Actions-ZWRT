@@ -56,7 +56,7 @@ packages/prism-core-singbox/        # Prism 预编译定制 sing-box 核心（BT
 | 工具 | 来源 | 用途 |
 | :--- | :--- | :--- |
 | Go（oldstable） | `actions/setup-go` | 给 `golang-*` 包与编译期调用 go 的 host 工具用；`scripts/golang.sh` 把它的 GOROOT 写成 `CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT` 并关掉 `GOLANG_BUILD_BOOTSTRAP`，**跳过 1.4 → 1.24 五级自举**（省 60~100 分钟） |
-| LLVM 23（clang / llvm / lld） | `scripts/init.sh` 添加 apt.llvm.org 的 `llvm-toolchain-resolute-23` 源，安装 `clang-23 / llvm-23 / lld-23` 及 dev 包并软链到 `/usr/bin` | 后期编译 eBPF 包（dae / mcfast 等），由 `CONFIG_BPF_TOOLCHAIN_HOST=y` 使用，按版本号定位 `/usr/bin/{opt,llc,llvm-dis,llvm-strip}-23` |
+| LLVM 22（clang / llvm / lld） | `scripts/init.sh` 直接从 Ubuntu 26.04（resolute）官方源安装 `clang-22 / llvm-22 / lld-22` 及 dev 包并软链到 `/usr/bin` | 后期编译 eBPF 包（dae / mcfast 等），由 `CONFIG_BPF_TOOLCHAIN_HOST=y` 使用，按版本号定位 `/usr/bin/{opt,llc,llvm-dis,llvm-strip}-22` |
 | UPX | `crazy-max/ghaction-upx` | 部分包在镜像阶段会调 upx 压缩，缺了会被静默跳过 |
 
 ## 改配置
@@ -99,10 +99,10 @@ commit，**不要替换**，否则编译结果脱离上游基线。要加自己�
 - 运行器硬钉 `runs-on: ubuntu-26.04`：`scripts/init.sh` 会校验 `VERSION_CODENAME=resolute`，
   不是 26.04 直接退出。要换 runner 版本必须同时改这两个地方。
 - 不再打本地补丁：工作流已去掉 patch 步骤，源码改动一律走 `scripts/diy.sh`。
-- eBPF 工具链使用 `scripts/init.sh` 从 apt.llvm.org（`llvm-toolchain-resolute-23`）安装的
-  宿主 LLVM 23，配置为 `CONFIG_BPF_TOOLCHAIN_HOST=y`、`CONFIG_BPF_TOOLCHAIN_HOST_PATH` 留空。
-  `include/bpf.mk` 会按 `clang --version` 的主版本号找到 `/usr/bin/opt-23`、`llc-23`、
-  `llvm-dis-23`、`llvm-strip-23`；workflow 在 `Prepare .config` 后校验 `BPF_TOOLCHAIN_HOST=y` 生效。
+- eBPF 工具链使用 `scripts/init.sh` 从 Ubuntu 26.04（resolute）官方源 universe 安装的
+  宿主 LLVM 22，配置为 `CONFIG_BPF_TOOLCHAIN_HOST=y`、`CONFIG_BPF_TOOLCHAIN_HOST_PATH` 留空。
+  `include/bpf.mk` 会按 `clang --version` 的主版本号找到 `/usr/bin/opt-22`、`llc-22`、
+  `llvm-dis-22`、`llvm-strip-22`；workflow 在 `Prepare .config` 后校验 `BPF_TOOLCHAIN_HOST=y` 生效。
   这避免了旧 `/opt/clang` 只有不带版本号后缀的 clang 23、缺少 `opt-23` 导致的 `opt-23-not-found`。
 - `scripts/golang.sh` 只产出两行片段（`# CONFIG_GOLANG_BUILD_BOOTSTRAP is not set` +
   `CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="<GOROOT>"`），由 `Prepare .config` 追加到 `.config`
