@@ -18,8 +18,8 @@
 #     /usr/lib/llvm -> llvm-22；dae、mcfast 这类 eBPF 包通过
 #     CONFIG_BPF_TOOLCHAIN_HOST=y 直接使用这套宿主 LLVM 22（bpf.mk 按版本号找
 #     opt-22 / llc-22 / llvm-dis-22 / llvm-strip-22）
-#   - padjffs2 / po2lmo 预编（可选）：镜像里没有这两个 host 工具，预编可省下
-#     一次源码编译；拉取失败只告警，不影响后续 make 自行编译
+#   - 不预编 padjffs2 / po2lmo：OpenWrt 分别从源码树 tools/padjffs2 与
+#     luci-base host 包自行编译到 staging_dir，/usr/bin 下的预编文件不会被复用
 #
 # 脚本内统一用 apt-get(8)：apt(8) 的 CLI 面向人机交互，非 tty 环境会打印
 # "apt does not have a stable CLI interface" 警告，apt-get 才是脚本的安全接口。
@@ -110,48 +110,6 @@ done
 	/usr/bin/llc --version
 	exit 1
 }
-
-# ---------------------------------------------------------------------------
-# 预编 host 工具（可选，失败不影响构建）
-#
-# ZWRT 基于 ImmortalWrt openwrt-25.12，从 tools/ 自行编译 padjffs2 与 po2lmo；
-# 这里提前编好丢进 /usr/bin，构建时会被直接复用。
-# ---------------------------------------------------------------------------
-TMP_DIR="$(mktemp -d)"
-trap 'cd / ; rm -rf "$TMP_DIR"' EXIT
-pushd "$TMP_DIR" >/dev/null
-
-echo "[INFO] Building padjffs2 (optional)..."
-if curl -fsSLO "https://raw.githubusercontent.com/openwrt/openwrt/openwrt-25.12/tools/padjffs2/src/padjffs2.c" &&
-	gcc -Wall -Werror -o padjffs2 padjffs2.c; then
-	strip padjffs2
-	rm -f /usr/bin/padjffs2
-	install -m 0755 padjffs2 /usr/bin/padjffs2
-	echo "  padjffs2 -> /usr/bin/padjffs2"
-else
-	echo "[WARN] padjffs2 预编失败，构建时会由 tools/padjffs2 自行编译。"
-fi
-
-echo "[INFO] Building po2lmo (optional)..."
-if git clone --filter=blob:none --no-checkout --depth=1 -b openwrt-25.12 \
-	https://github.com/openwrt/luci.git po2lmo-src &&
-	cd po2lmo-src &&
-	git sparse-checkout init --cone &&
-	git sparse-checkout set modules/luci-base/src &&
-	git checkout &&
-	cd modules/luci-base/src &&
-	make po2lmo; then
-	strip po2lmo
-	rm -f /usr/bin/po2lmo
-	install -m 0755 po2lmo /usr/bin/po2lmo
-	echo "  po2lmo -> /usr/bin/po2lmo"
-else
-	echo "[WARN] po2lmo 预编失败，构建时会由 feeds 里的 luci-base 自行编译。"
-fi
-
-popd >/dev/null
-cd /
-rm -rf "$TMP_DIR"
 
 echo "[INFO] Cleaning apt caches..."
 apt-get "${APT_OPTS[@]}" autoremove --purge

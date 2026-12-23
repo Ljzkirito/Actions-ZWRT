@@ -43,7 +43,7 @@ F7005MV3 硬件：ZX279133 双核 A53 / 512 MiB DDR3 / 256 MiB SPI-NAND，
 ```
 .github/workflows/Build_ZWRT.yml   # 唯一的编译工作流
 zte_f7005mv3.config                 # 唯一的机型配置（Target Profile + 插件清单）
-scripts/init.sh                     # runner 依赖安装（apt + 预编 padjffs2/po2lmo）
+scripts/init.sh                     # runner 依赖安装（apt）
 scripts/golang.sh                   # 生成 golang 外部 bootstrap 片段（跳过五级自举）
 scripts/diy.sh                      # feeds install 之后的自定义钩子（引入上游插件源、复制本地包等）
 scripts/update-prism-cidr.sh        # 编译前刷新 Prism 内置区域 IPv4 / IPv6 地址表
