@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # 预编译的 Mihomo 定制核心（v62p7w24s9-pixel/mihomo-zte）
-# 带 ZTE ZX279133 BTTL SEC 硬件加速等定制补丁，直接装到
-# /etc/prism/core/mihomo，luci-app-prism 默认即会优先加载该路径。
+# 带 ZTE ZX279133/ZX279132 BTTL SEC 全算法硬件卸载等定制补丁，直接装到
+# /etc/prism/core/mihomo，luci-app-prism 默认即会优先加载该路径
+# （ZWRT 的 zx279133 subtarget 同时覆盖 ZX279133 与 ZX279132）。
 
 include $(TOPDIR)/rules.mk
 
@@ -23,15 +24,19 @@ define Package/prism-core-mihomo
   SECTION:=net
   CATEGORY:=Network
   SUBMENU:=Web Servers/Proxies
-  TITLE:=Prebuilt ZTE BTTL SEC accelerated Mihomo core for Prism
+  TITLE:=Prebuilt ZTE ZX279133/ZX279132 BTTL SEC accelerated Mihomo core for Prism
   DEPENDS:=@TARGET_zte_zx279133
 endef
 
 define Package/prism-core-mihomo/description
-  Prebuilt arm64 Mihomo core from v62p7w24s9-pixel/mihomo-zte with ZTE
-  ZX279133 BTTL SEC hardware crypto acceleration and Prism-specific
-  adaptations. Installed to /etc/prism/core/mihomo so luci-app-prism uses
-  it directly instead of downloading a core at runtime.
+  Prebuilt arm64 Mihomo core from v62p7w24s9-pixel/mihomo-zte
+  (v1.19.34-zxsec.5, static, with_gvisor, UPX 5.3.1 --lzma) with ZTE
+  ZX279133/ZX279132 BTTL SEC full-algorithm hardware offload
+  (AES-128/192/256-GCM, AES-128-CCM, AES-CTR, AES-CBC, HMAC-SHA256),
+  TLS 1.3 KeyUpdate re-upgrade, VLESS Vision direct release, AES cipher
+  priority on non-FEAT_AES ARM64 and /zxsec telemetry API. Installed to
+  /etc/prism/core/mihomo so luci-app-prism uses it directly instead of
+  downloading a core at runtime.
 endef
 
 define Build/Prepare

@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # 预编译的 sing-box 定制核心（v62p7w24s9-pixel/sing-box-zte）
-# 带 ZTE ZX279133 BTTL SEC 硬件加速等定制补丁，直接装到
-# /etc/prism/core/sing-box，luci-app-prism 默认即会优先加载该路径。
+# 带 ZTE ZX279133/ZX279132 BTTL SEC 硬件卸载等定制补丁，直接装到
+# /etc/prism/core/sing-box，luci-app-prism 默认即会优先加载该路径
+# （ZWRT 的 zx279133 subtarget 同时覆盖 ZX279133 与 ZX279132）。
 
 include $(TOPDIR)/rules.mk
 
@@ -23,15 +24,21 @@ define Package/prism-core-singbox
   SECTION:=net
   CATEGORY:=Network
   SUBMENU:=Web Servers/Proxies
-  TITLE:=Prebuilt ZTE BTTL SEC accelerated sing-box core for Prism
+  TITLE:=Prebuilt ZTE ZX279133/ZX279132 BTTL SEC accelerated sing-box core for Prism
   DEPENDS:=@TARGET_zte_zx279133
 endef
 
 define Package/prism-core-singbox/description
-  Prebuilt arm64 sing-box core from v62p7w24s9-pixel/sing-box-zte with ZTE
-  ZX279133 BTTL SEC hardware crypto acceleration and Prism-specific
-  adaptations. Installed to /etc/prism/core/sing-box so luci-app-prism uses
-  it directly instead of downloading a core at runtime.
+  Prebuilt arm64 sing-box core from v62p7w24s9-pixel/sing-box-zte
+  (v1.14.8-zxsec.2, static, with_quic, with_utls, with_clash_api,
+  with_zxsec_slim; uncompressed ELF inside .gz for file-backed demand
+  paging) with ZTE ZX279133/ZX279132 BTTL SEC hardware offload for
+  crypto/tls, uTLS, Reality, TLS 1.3 KeyUpdate, VLESS Vision direct
+  release, VMess and Shadowsocks/SS-2022, plus AES-GCM priority on
+  non-FEAT_AES Cortex-A53, adaptive GOGC/GOMEMLIMIT low-memory tuning,
+  native system TUN stack and Clash API /zxsec telemetry. Installed to
+  /etc/prism/core/sing-box so luci-app-prism uses it directly instead of
+  downloading a core at runtime.
 endef
 
 define Build/Prepare
