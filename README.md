@@ -46,7 +46,7 @@ zte_f7005mv3.config                 # 唯一的机型配置（Target Profile + �
 scripts/init.sh                     # runner 依赖安装（apt）
 scripts/golang.sh                   # 生成 golang 外部 bootstrap 片段（跳过五级自举）
 scripts/diy.sh                      # feeds install 之后的自定义钩子（引入上游插件源、复制本地包等）
-scripts/update-prism-cidr.sh        # 编译前刷新 Prism 内置区域 IPv4 / IPv6 地址表
+scripts/update-prism-cidr.sh        # 编译前刷新 Prism 内置区域 IPv4 地址表（IPv6 保持上游自带）
 packages/prism-core-mihomo/         # Prism 预编译定制 Mihomo 核心（BTTL SEC）OpenWrt 包
 packages/prism-core-singbox/        # Prism 预编译定制 sing-box 核心（BTTL SEC）OpenWrt 包
 ```

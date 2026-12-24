@@ -1,30 +1,29 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# 编译前刷新 luci-app-prism 内置的区域 IPv4 路由表与 IPv6 前缀表。
+# 编译前刷新 luci-app-prism 内置的区域 IPv4 路由表（仅 cn_ipv4.txt）。
+# IPv6 前缀表 cn_ipv6.txt 保持上游源码树自带版本，不在编译时更新。
 #
 # 上游源码树里的初始文件：
 #   package/fxfall/luci-app-prism/root/etc/prism/cn_ipv4.txt
-#   package/fxfall/luci-app-prism/root/etc/prism/cn_ipv6.txt
 # 运行时会安装到设备 /etc/prism/ 下；这里在编译阶段直接替换源码树里的
 # 初始副本，使新刷入的固件自带最新的区域直连地址表。
 #
 # 源与 Prism 运行时 update-chnroute 的默认源一致（mayaxcn/china-ip-list）：
 #   默认 GitHub Raw（CI runner 在境外，直连最快），失败时回退 jsDelivr CDN
 #   与 jsDelivr 备用域名。
-# 任一文件下载或校验失败时保留仓库自带版本，只告警不中断构建。
+# 下载或校验失败时保留仓库自带版本，只告警不中断构建。
 #
 # 用法：
 #   bash scripts/update-prism-cidr.sh [ZWRT源码树根目录]
 # 未传根目录时使用当前目录（workflow 里先 cd "$SRC_DIR"）。
-# 可用环境变量 PRISM_CHN4_URL / PRISM_CHN6_URL 覆盖首个下载地址。
+# 可用环境变量 PRISM_CHN4_URL 覆盖首个下载地址。
 
 set -u
 
 SRC_ROOT="${1:-$(pwd)}"
 TARGET_DIR="$SRC_ROOT/package/fxfall/luci-app-prism/root/etc/prism"
 V4_TARGET="$TARGET_DIR/cn_ipv4.txt"
-V6_TARGET="$TARGET_DIR/cn_ipv6.txt"
 
 if [ ! -d "$TARGET_DIR" ]; then
 	echo "::warning title=Prism CIDR::未找到 $TARGET_DIR，跳过区域地址表更新"
@@ -37,21 +36,14 @@ WORK_DIR="$(mktemp -d)" || {
 }
 trap 'rm -rf "$WORK_DIR"' EXIT
 
-# 与 prism-ctl update_chnroute 的过滤/数量校验保持一致
+# 与 prism-ctl update_chnroute 的 IPv4 过滤/数量校验保持一致
 V4_AWK='/^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?[[:space:]]*$/ { gsub(/[[:space:]]+/, ""); print }'
-V6_AWK='/^[0-9A-Fa-f:]+\/[0-9]+[[:space:]]*$/ { gsub(/[[:space:]]+/, ""); print }'
 V4_MIN=200
-V6_MIN=20
 
 V4_URLS=(
 	"${PRISM_CHN4_URL:-https://raw.githubusercontent.com/mayaxcn/china-ip-list/master/chnroute.txt}"
 	"https://testingcf.jsdelivr.net/gh/mayaxcn/china-ip-list@master/chnroute.txt"
 	"https://cdn.jsdelivr.net/gh/mayaxcn/china-ip-list@master/chnroute.txt"
-)
-V6_URLS=(
-	"${PRISM_CHN6_URL:-https://raw.githubusercontent.com/mayaxcn/china-ip-list/master/chnroute_v6.txt}"
-	"https://testingcf.jsdelivr.net/gh/mayaxcn/china-ip-list@master/chnroute_v6.txt"
-	"https://cdn.jsdelivr.net/gh/mayaxcn/china-ip-list@master/chnroute_v6.txt"
 )
 
 update_table() {
@@ -98,4 +90,3 @@ update_table() {
 }
 
 update_table "cn_ipv4.txt" "$V4_TARGET" "$V4_AWK" "$V4_MIN" "${V4_URLS[@]}" || true
-update_table "cn_ipv6.txt" "$V6_TARGET" "$V6_AWK" "$V6_MIN" "${V6_URLS[@]}" || true
