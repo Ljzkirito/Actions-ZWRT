@@ -28,17 +28,17 @@ rm -rf feeds/packages/net/{dae,daed,honk}
 rm -rf feeds/luci/applications/{luci-app-dae,luci-app-daed,luci-app-honk}
 
 # ---------------------------------------------------------------------------
-# 本地预编译包：Prism 定制 BTTL SEC 硬件加速核心
+# 本地预编译包：Prism 定制 BTTL SEC 硬件加速核心与外部控制面板 UI
 # ---------------------------------------------------------------------------
-# Actions-ZWRT 仓库根下 packages/ 里维护预编译核心的 OpenWrt 包定义，
+# Actions-ZWRT 仓库根下 packages/ 里维护预编译核心 / UI 的 OpenWrt 包定义，
 # 克隆下来的 ZWRT 源码树本身没有它们；复制进 package/ 后 make defconfig
-# 会扫描并把配置里勾选的 prism-core-* 纳入固件。
+# 会扫描并把配置里勾选的 prism-core-* / prism-ui-* 纳入固件。
 LOCAL_PKG_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/../packages" && pwd)"
-for pkg in prism-core-mihomo prism-core-singbox; do
+for pkg in prism-core-mihomo prism-core-singbox prism-ui-metacubexd; do
   rm -rf "package/$pkg"
   cp -a "$LOCAL_PKG_SRC/$pkg" "package/$pkg"
 done
-echo "[diy] 已复制本地包: prism-core-mihomo prism-core-singbox"
+echo "[diy] 已复制本地包: prism-core-mihomo prism-core-singbox prism-ui-metacubexd"
 
 # ---------------------------------------------------------------------------
 # 无条件替换：SmartDNS / Argon 主题 / Go / Rust

@@ -50,6 +50,7 @@ scripts/diy.sh                      # feeds install 之后的自定义钩子（�
 scripts/update-prism-cidr.sh        # 编译前刷新 Prism 内置区域 IPv4 地址表（IPv6 保持上游自带）
 packages/prism-core-mihomo/         # Prism 预编译定制 Mihomo 核心（BTTL SEC）OpenWrt 包
 packages/prism-core-singbox/        # Prism 预编译定制 sing-box 核心（BTTL SEC）OpenWrt 包
+packages/prism-ui-metacubexd/       # Prism 预编译外部控制面板 UI（MetaCubeXD）OpenWrt 包
 ```
 
 构建环境里额外备好三件工具，都不参与默认机型编译，只为以后加包时省事：
