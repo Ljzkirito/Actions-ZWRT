@@ -25,7 +25,8 @@ F7005MV3 硬件：ZX279133 双核 A53 / 512 MiB DDR3 / 256 MiB SPI-NAND，
 
 1. push 到本仓库（workflow 需要 `workflow_dispatch`，必须在默认分支上）；
 2. Actions → **Build ZWRT** → Run workflow；
-3. 只有一个参数 `Cache`：是否复用 toolchain 缓存，首次仍为完整编译；
+   也可等待每天北京时间 05:00 的定时编译（定时任务固定 `Cache=false`、`ZTE_IPTV=false`）；
+3. 手动触发参数：`Cache` 是否复用 toolchain 缓存（首次仍为完整编译）、`ZTE_IPTV` 是否编译专用 IPTV 插件；
 4. 编译完成后固件会：
    - 作为 artifact `ZWRT_firmware_zte_f7005mv3_<时间>` 上传；
    - 发布到 Release（tag 为 `年.月.日-时分`），保留最近 10 个，旧 Release 与 workflow 运行记录自动清理。

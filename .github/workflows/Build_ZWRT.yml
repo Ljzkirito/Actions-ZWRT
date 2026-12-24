@@ -18,6 +18,10 @@
 name: Build ZWRT
 
 on:
+  schedule:
+    # 每天北京时间 05:00 自动编译（GitHub Actions cron 使用 UTC：05:00 CST = 前一日 21:00 UTC）
+    # 定时触发没有 inputs，等价于 Cache=false、ZTE_IPTV=false
+    - cron: '0 21 * * *'
   workflow_dispatch:
     inputs:
       Cache:
@@ -128,9 +132,10 @@ jobs:
         git -C "$SRC_DIR" log -1 --format='commit %h  %s  (%ci)'
 
     # 只缓存 toolchain/ccache，不改动构建产物；首次运行仍是完整编译。
+    # 定时任务没有 inputs，条件为 false，不会启用缓存。
     - name: Cache Toolchain
       uses: HiGarfield/cachewrtbuild@main
-      if: inputs.Cache
+      if: inputs.Cache == true
       with:
         ccache: 'false'
         clean: 'false'
@@ -162,6 +167,8 @@ jobs:
     # 单一机型：仓库根的 $CONFIG_FILE 直接拷成 .config，不改里面的任何一行；
     # 最后把 golang.sh 产出的工具链片段追加在末尾。
     - name: Prepare .config
+      env:
+        ZTE_IPTV_ENABLED: ${{ inputs.ZTE_IPTV || 'false' }}
       run: |
         set -euo pipefail
         CONFIG="$GITHUB_WORKSPACE/$CONFIG_FILE"
@@ -181,7 +188,8 @@ jobs:
         make defconfig
 
         # ZTE 专用 IPTV 插件：勾选时启用，否则显式关闭（追加在 defconfig 之后，避免被覆盖）
-        if [ "${{ inputs.ZTE_IPTV }}" = "true" ]; then
+        # 定时任务没有 inputs，默认按 false 处理。
+        if [ "$ZTE_IPTV_ENABLED" = "true" ]; then
           echo "CONFIG_PACKAGE_luci-app-zte-iptv=y" >> .config
         else
           echo "# CONFIG_PACKAGE_luci-app-zte-iptv is not set" >> .config
@@ -289,7 +297,7 @@ jobs:
         - 配置文件: $CONFIG_FILE
         - 内核版本: $KERNEL_VERSION
         - 目标机型: ZTE ZXHN F7005MV3（$DEVICE_ID）
-        - 编译缓存: ${{ inputs.Cache }}
+        - 编译缓存: ${{ inputs.Cache || false }}
 
         ### 产物
         - \`*-squashfs-sysupgrade.bin\`：sysupgrade 升级包（tar 封装），Web 界面 / 命令行升级用
