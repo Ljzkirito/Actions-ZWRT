@@ -18,6 +18,7 @@ echo "[diy] cwd=$(pwd)"
 # ---------------------------------------------------------------------------
 HONK_REPO="https://github.com/kenzok8/openwrt-honk"
 DAEDE_REPO="https://github.com/kenzok8/openwrt-daede"
+NIKKI_REPO="https://github.com/nikkinikki-org/OpenWrt-nikki"
 
 git clone --depth=1 "$HONK_REPO" package/honk
 git clone --depth=1 "$DAEDE_REPO" package/daede
@@ -26,6 +27,9 @@ rm -rf package/daede/{ci,docs,scripts,.github}
 rm -rf package/network/services/dae
 rm -rf feeds/packages/net/{dae,daed,honk}
 rm -rf feeds/luci/applications/{luci-app-dae,luci-app-daed,luci-app-honk}
+git clone --depth=1 "$NIKKI_REPO" package/nikki
+rm -rf feeds/packages/net/{mihomo*,nikki}
+rm -rf feeds/luci/applications/luci-app-nikki
 
 # ---------------------------------------------------------------------------
 # 本地预编译包：Prism 定制 BTTL SEC 硬件加速核心与外部控制面板 UI
