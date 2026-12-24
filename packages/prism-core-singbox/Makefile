@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # 预编译的 sing-box 定制核心（v62p7w24s9-pixel/sing-box-zte）
-# 带 ZTE ZX279133/ZX279132 BTTL SEC 硬件卸载等定制补丁，直接装到
-# /etc/prism/core/sing-box，luci-app-prism 默认即会优先加载该路径
+# 带 ZTE ZX279133/ZX279132 BTTL SEC 硬件卸载等定制补丁，安装到标准路径
+# /usr/bin/sing-box-zxsec，并建立软链 /etc/prism/core/sing-box ->
+# /usr/bin/sing-box-zxsec，luci-app-prism 默认即会优先加载该路径
 # （ZWRT 的 zx279133 subtarget 同时覆盖 ZX279133 与 ZX279132）。
 
 include $(TOPDIR)/rules.mk
@@ -38,8 +39,8 @@ define Package/prism-core-singbox/description
   release, VMess and Shadowsocks/SS-2022, plus AES-GCM priority on
   non-FEAT_AES Cortex-A53, adaptive GOGC/GOMEMLIMIT low-memory tuning,
   native system TUN stack and Clash API /zxsec telemetry. Installed to
-  /etc/prism/core/sing-box so luci-app-prism uses it directly instead of
-  downloading a core at runtime.
+  /usr/bin/sing-box-zxsec with /etc/prism/core/sing-box symlinked to it so
+  luci-app-prism uses it directly instead of downloading a core at runtime.
 endef
 
 define Build/Prepare
@@ -52,8 +53,10 @@ define Build/Compile
 endef
 
 define Package/prism-core-singbox/install
+	$(INSTALL_DIR) $(1)/usr/bin
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/sing-box $(1)/usr/bin/sing-box-zxsec
 	$(INSTALL_DIR) $(1)/etc/prism/core
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/sing-box $(1)/etc/prism/core/sing-box
+	$(LN) /usr/bin/sing-box-zxsec $(1)/etc/prism/core/sing-box
 endef
 
 $(eval $(call BuildPackage,prism-core-singbox))

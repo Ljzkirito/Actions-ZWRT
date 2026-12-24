@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # 预编译的 Mihomo 定制核心（v62p7w24s9-pixel/mihomo-zte）
-# 带 ZTE ZX279133/ZX279132 BTTL SEC 全算法硬件卸载等定制补丁，直接装到
-# /etc/prism/core/mihomo，luci-app-prism 默认即会优先加载该路径
+# 带 ZTE ZX279133/ZX279132 BTTL SEC 全算法硬件卸载等定制补丁，安装到标准路径
+# /usr/bin/mihomo-zxsec，并建立软链 /etc/prism/core/mihomo ->
+# /usr/bin/mihomo-zxsec，luci-app-prism 默认即会优先加载该路径
 # （ZWRT 的 zx279133 subtarget 同时覆盖 ZX279133 与 ZX279132）。
 # 上游资产是 UPX 压缩过的 ELF；编译阶段用宿主 upx -d 脱壳后再安装，避免
 # 运行时自解压占用内存，并支持 file-backed demand paging。
@@ -39,8 +40,8 @@ define Package/prism-core-mihomo/description
   Vision direct release, AES cipher priority on non-FEAT_AES ARM64 and
   /zxsec telemetry API. The upstream UPX packer is removed at build time
   (upx -d) to avoid runtime self-extraction memory overhead. Installed to
-  /etc/prism/core/mihomo so luci-app-prism uses it directly instead of
-  downloading a core at runtime.
+  /usr/bin/mihomo-zxsec with /etc/prism/core/mihomo symlinked to it so
+  luci-app-prism uses it directly instead of downloading a core at runtime.
 endef
 
 define Build/Prepare
@@ -58,8 +59,10 @@ define Build/Compile
 endef
 
 define Package/prism-core-mihomo/install
+	$(INSTALL_DIR) $(1)/usr/bin
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/mihomo $(1)/usr/bin/mihomo-zxsec
 	$(INSTALL_DIR) $(1)/etc/prism/core
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/mihomo $(1)/etc/prism/core/mihomo
+	$(LN) /usr/bin/mihomo-zxsec $(1)/etc/prism/core/mihomo
 endef
 
 $(eval $(call BuildPackage,prism-core-mihomo))
