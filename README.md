@@ -31,6 +31,16 @@ F7005MV3 硬件：ZX279133 双核 A53 / 512 MiB DDR3 / 256 MiB SPI-NAND，
    - 作为 artifact `ZWRT_firmware_zte_f7005mv3_<时间>` 上传；
    - 发布到 Release（tag 为 `年.月.日-时分`），保留最近 10 个，旧 Release 与 workflow 运行记录自动清理。
 
+## 更新 Prism 预编译包
+
+在 Actions 中手动运行 **Update Prism Packages** 工作流即可：
+
+- 查询 `v62p7w24s9-pixel/mihomo-zte`、`v62p7w24s9-pixel/sing-box-zte`、`MetaCubeX/metacubexd`
+  的最新 Release；
+- 自动更新 `packages/prism-core-mihomo/`、`packages/prism-core-singbox/`、
+  `packages/prism-ui-metacubexd/` 下的 `PKG_VERSION`、`PKG_RELEASE`、`PKG_HASH` 与描述版本号；
+- 有变化时自动提交并推送 `Update Prism prebuilt packages`，无变化则直接结束。
+
 ## 产物
 
 | 文件 | 用途 |
@@ -42,12 +52,14 @@ F7005MV3 硬件：ZX279133 双核 A53 / 512 MiB DDR3 / 256 MiB SPI-NAND，
 ## 目录结构
 
 ```
-.github/workflows/Build_ZWRT.yml   # 唯一的编译工作流
+.github/workflows/Build_ZWRT.yml   # 固件编译工作流
+.github/workflows/Update_Prism_Packages.yml  # 手动更新 Prism 预编译核心 / UI 工作流
 zte_f7005mv3.config                 # 唯一的机型配置（Target Profile + 插件清单）
 scripts/init.sh                     # runner 依赖安装（apt）
 scripts/golang.sh                   # 生成 golang 外部 bootstrap 片段（跳过五级自举）
 scripts/diy.sh                      # feeds install 之后的自定义钩子（引入上游插件源、复制本地包等）
 scripts/update-prism-cidr.sh        # 编译前刷新 Prism 内置区域 IPv4 地址表（IPv6 保持上游自带）
+scripts/update-prism-packages.py    # 查询上游最新 Release 并更新三个 Prism 预编译包 Makefile
 packages/prism-core-mihomo/         # Prism 预编译定制 Mihomo 核心（BTTL SEC）OpenWrt 包
 packages/prism-core-singbox/        # Prism 预编译定制 sing-box 核心（BTTL SEC）OpenWrt 包
 packages/prism-ui-metacubexd/       # Prism 预编译外部控制面板 UI（MetaCubeXD）OpenWrt 包
