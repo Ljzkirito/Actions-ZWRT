@@ -20,6 +20,9 @@ PKG_SOURCE_URL:=https://github.com/MetaCubeX/metacubexd/releases/download/v$(PKG
 PKG_HASH:=fc9da9bdeebfad817584379cb955d38188417a961e3ba2f0a345de1cdf9b0b1e
 
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
+# 解压到独立子目录：OpenWrt 的 .pkgdir 位于 PKG_BUILD_DIR 内部，
+# 不能直接从 PKG_BUILD_DIR/. 递归复制，否则 cp 会把 .pkgdir 复制进自身。
+PKG_UI_DIR:=$(PKG_BUILD_DIR)/ui
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -40,15 +43,15 @@ define Package/prism-ui-metacubexd/description
 endef
 
 define Build/Prepare
-	mkdir -p $(PKG_BUILD_DIR)
-	tar -xzf $(DL_DIR)/$(PKG_SOURCE) -C $(PKG_BUILD_DIR)
-	find $(PKG_BUILD_DIR) -type f \( \
+	mkdir -p $(PKG_UI_DIR)
+	tar -xzf $(DL_DIR)/$(PKG_SOURCE) -C $(PKG_UI_DIR)
+	find $(PKG_UI_DIR) -type f \( \
 		-name '*.woff2' -o -name '*.WOFF2' \
 		-o -name '*.woff' -o -name '*.WOFF' \
 		-o -name '*.ttf' -o -name '*.TTF' \
 		-o -name '*.otf' -o -name '*.OTF' \
 	\) -delete
-	[ -f $(PKG_BUILD_DIR)/index.html ] || { \
+	[ -f $(PKG_UI_DIR)/index.html ] || { \
 		echo "ERROR: MetaCubeXD archive missing index.html"; exit 1; \
 	}
 endef
@@ -58,7 +61,7 @@ endef
 
 define Package/prism-ui-metacubexd/install
 	$(INSTALL_DIR) $(1)/etc/prism/ui
-	$(CP) $(PKG_BUILD_DIR)/. $(1)/etc/prism/ui/
+	$(CP) $(PKG_UI_DIR)/. $(1)/etc/prism/ui/
 endef
 
 $(eval $(call BuildPackage,prism-ui-metacubexd))
