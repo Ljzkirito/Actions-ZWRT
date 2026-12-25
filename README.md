@@ -60,6 +60,7 @@ scripts/golang.sh                   # 生成 golang 外部 bootstrap 片段（�
 scripts/diy.sh                      # feeds install 之后的自定义钩子（引入上游插件源、复制本地包等）
 scripts/update-prism-cidr.sh        # 编译前刷新 Prism 内置区域 IPv4 地址表（IPv6 保持上游自带）
 scripts/update-prism-packages.py    # 查询上游最新 Release 并更新三个 Prism 预编译包 Makefile
+patch/                               # 上游源码补丁（工作流克隆后按文件名顺序 git apply，例如保留 profile 的 IPv4 proxy-server-nameserver）
 packages/prism-core-mihomo/         # Prism 预编译定制 Mihomo 核心（BTTL SEC）OpenWrt 包
 packages/prism-core-singbox/        # Prism 预编译定制 sing-box 核心（BTTL SEC）OpenWrt 包
 packages/prism-ui-metacubexd/       # Prism 预编译外部控制面板 UI（MetaCubeXD）OpenWrt 包
