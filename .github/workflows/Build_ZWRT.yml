@@ -19,9 +19,7 @@ name: Build ZWRT
 
 on:
   schedule:
-    # 每天北京时间 05:00 自动编译（GitHub Actions cron 使用 UTC：05:00 CST = 前一日 21:00 UTC）
-    # 定时触发没有 inputs，等价于 Cache=false、ZTE_IPTV=false
-    - cron: '0 21 * * *'
+    - cron: '0 20 * * *'
   workflow_dispatch:
     inputs:
       Cache:
