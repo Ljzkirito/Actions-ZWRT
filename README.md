@@ -50,7 +50,7 @@ F7005MV3 硬件：ZX279133 双核 A53 / 512 MiB DDR3 / 256 MiB SPI-NAND，
 | :--- | :--- |
 | `zwrt-zte-zx279133-zte_f7005mv3-squashfs-sysupgrade-mini.bin` | mini 版 sysupgrade 升级包（不含 IPTV），Web / 命令行升级用 |
 | `zwrt-zte-zx279133-zte_f7005mv3-squashfs-sysupgrade-full.bin` | full 版 sysupgrade 升级包（含 IPTV），Web / 命令行升级用 |
-| `zwrt-zte-zx279133-zte_f7005mv3-initramfs-mini.itb` | mini 版内存引导镜像（仅上传 mini），TTL / U-Boot 下先跑起来验证灯位与网口，不写闪存 |
+| `zwrt-zte-zx279133-zte_f7005mv3-initramfs.itb` | mini 版内存引导镜像（仅上传 mini，保持原文件名），TTL / U-Boot 下先跑起来验证灯位与网口，不写闪存 |
 | `build-mini.config` / `build-full.config` | 两个版本本次编译实际使用的完整 `.config`，便于复现 |
 
 ## 目录结构

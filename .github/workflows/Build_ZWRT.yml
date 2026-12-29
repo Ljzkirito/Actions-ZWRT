@@ -270,9 +270,9 @@ jobs:
         name: ZWRT_bin_zte_f7005mv3_${{ matrix.variant }}_${{ env.FILE_DATE }}
         path: ${{ env.SRC_DIR }}/bin
 
-    # 整理要发布的产物，文件名加版本后缀：
-    #   *-squashfs-sysupgrade-{mini,full}.bin
-    #   *-initramfs-mini.itb（仅 mini 版）
+    # 整理要发布的产物：
+    #   *-squashfs-sysupgrade-{mini,full}.bin（加版本后缀）
+    #   *-initramfs.itb（仅 mini 版，保持原文件名不加后缀）
     #   build-{mini,full}.config
     # 同时产出 release 用的元数据（内核版本、上游 commit）。
     - name: Organize files
@@ -280,7 +280,8 @@ jobs:
       if: steps.compile.outputs.status == 'success' && !cancelled()
       run: |
         set -euo pipefail
-        TARGET_DIR="$SRC_DIR/bin/targets/zte/zx279133"
+        SRC_ROOT="$GITHUB_WORKSPACE/$SRC_DIR"
+        TARGET_DIR="$SRC_ROOT/bin/targets/zte/zx279133"
         [ -d "$TARGET_DIR" ] || { echo "错误：找不到产物目录 $TARGET_DIR" >&2; exit 1; }
         cd "$TARGET_DIR"
         rm -rf packages
@@ -308,20 +309,19 @@ jobs:
           [ ${#initramfs[@]} -gt 0 ] || { echo "错误：mini 版未找到 initramfs.itb" >&2; exit 1; }
           for f in "${initramfs[@]}"; do
             base="${f#./}"
-            dst="$DIST/${base%-initramfs.itb}-initramfs-mini.itb"
-            cp -f "$f" "$dst"
-            echo "产出: $(basename "$dst")"
+            cp -f "$f" "$DIST/$base"
+            echo "产出: $base"
           done
         fi
 
-        cp -f "$SRC_DIR/.config" "$DIST/build-$VARIANT.config"
+        cp -f "$SRC_ROOT/.config" "$DIST/build-$VARIANT.config"
 
         # release 元数据：内核版本取 target/linux/generic/kernel-<ver> 里的哈希行
-        KERNEL_FILE=$(grep -l '^LINUX_KERNEL_HASH-[0-9]' "$SRC_DIR"/target/linux/generic/kernel-[0-9]* 2>/dev/null | sort -V | tail -n1 || true)
+        KERNEL_FILE=$(grep -l '^LINUX_KERNEL_HASH-[0-9]' "$SRC_ROOT"/target/linux/generic/kernel-[0-9]* 2>/dev/null | sort -V | tail -n1 || true)
         KERNEL_VERSION=$(sed -n 's/^LINUX_KERNEL_HASH-\([0-9][0-9.]*\)[[:space:]]*=.*/\1/p' "$KERNEL_FILE" 2>/dev/null | head -n1)
         KERNEL_VERSION="${KERNEL_VERSION:-unknown}"
 
-        SOURCE_COMMIT=$(git -C "$SRC_DIR" rev-parse --short HEAD 2>/dev/null || true)
+        SOURCE_COMMIT=$(git -C "$SRC_ROOT" rev-parse --short HEAD 2>/dev/null || true)
         if [ -n "$SOURCE_COMMIT" ]; then
           SOURCE_LINK="$REPO_URL/commit/$SOURCE_COMMIT"
         else
@@ -390,7 +390,7 @@ jobs:
         ### 产物
         - \`*-squashfs-sysupgrade-mini.bin\`：mini 版 sysupgrade 升级包（轻量，**不含** IPTV），Web 界面 / 命令行升级用
         - \`*-squashfs-sysupgrade-full.bin\`：full 版 sysupgrade 升级包（完整，**含** luci-app-zte-iptv），Web 界面 / 命令行升级用
-        - \`*-initramfs-mini.itb\`：mini 版内存引导镜像，TTL / U-Boot 下先跑起来核对灯位与网口，不写闪存
+        - \`*-initramfs.itb\`：mini 版内存引导镜像（仅 mini 版上传，保持原文件名），TTL / U-Boot 下先跑起来核对灯位与网口，不写闪存
         - \`build-mini.config\` / \`build-full.config\`：两个版本本次编译实际使用的完整 .config，便于复现
 
         ### 刷机前必读
@@ -414,7 +414,7 @@ jobs:
         files: |
           dist/*-squashfs-sysupgrade-mini.bin
           dist/*-squashfs-sysupgrade-full.bin
-          dist/*-initramfs-mini.itb
+          dist/*-initramfs.itb
           dist/build-mini.config
           dist/build-full.config
 
