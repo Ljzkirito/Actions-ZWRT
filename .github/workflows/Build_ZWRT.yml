@@ -208,6 +208,11 @@ jobs:
               echo "错误：mini 版不应包含 luci-app-zte-iptv" >&2
               exit 1
             fi
+            # 上游 pon-onus.mk 的 DEVICE_PACKAGES 默认会选入 luci-theme-design，mini 必须排除
+            if grep -qx 'CONFIG_PACKAGE_luci-theme-design=y' .config; then
+              echo "错误：mini 版不应包含 luci-theme-design" >&2
+              exit 1
+            fi
             ;;
           *)
             echo "错误：未知版本 $VARIANT" >&2

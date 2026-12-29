@@ -28,7 +28,7 @@ F7005MV3 硬件：ZX279133 双核 A53 / 512 MiB DDR3 / 256 MiB SPI-NAND，
    也可等待每天北京时间 05:00 的定时编译（定时任务固定 `Cache=false`）；
 3. 手动触发参数只有 `Cache`：是否复用 toolchain 缓存（首次仍为完整编译）；
 4. 每次构建会矩阵并行编译 **mini** 与 **full** 两个版本（各自独立 runner）：
-   - `mini`：轻量版，不含 `luci-app-zte-iptv`；
+   - `mini`：轻量版，不含 `luci-app-zte-iptv` 和 `luci-theme-design`；
    - `full`：完整版，包含 `luci-app-zte-iptv`（以及 Prism / SmartDNS 等全部插件）；
 5. 编译完成后固件会：
    - 分别作为 artifact `ZWRT_firmware_zte_f7005mv3_<mini|full>_<时间>` 上传；
@@ -94,8 +94,10 @@ CONFIG_PACKAGE_luci-app-prism=y
 
 两个版本的差异只在配置文件中体现：
 
-- `zte_f7005mv3-mini.config`：轻量，不含 `luci-app-zte-iptv`
-  （显式写 `# CONFIG_PACKAGE_luci-app-zte-iptv is not set`）；
+- `zte_f7005mv3-mini.config`：轻量，不含 `luci-app-zte-iptv` 和 `luci-theme-design`
+  （显式写 `# CONFIG_PACKAGE_luci-app-zte-iptv is not set`、
+  `# CONFIG_PACKAGE_luci-theme-design is not set`；后者因为上游 `pon-onus.mk` 的
+  `DEVICE_PACKAGES` 默认会选入 Design 主题，必须显式关闭）；
 - `zte_f7005mv3-full.config`：完整，含 `CONFIG_PACKAGE_luci-app-zte-iptv=y`。
 
 workflow 的 `Prepare .config` 在 `make defconfig` 之后会校验 IPTV 选项与版本匹配
