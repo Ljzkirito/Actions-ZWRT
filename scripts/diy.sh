@@ -16,20 +16,35 @@ echo "[diy] cwd=$(pwd)"
 # ---------------------------------------------------------------------------
 # 上游仓库地址（换镜像或换分支改这里）
 # ---------------------------------------------------------------------------
-HONK_REPO="https://github.com/kenzok8/openwrt-honk"
-DAEDE_REPO="https://github.com/kenzok8/openwrt-daede"
-NIKKI_REPO="https://github.com/nikkinikki-org/OpenWrt-nikki"
+SMALL_REPO="https://github.com/kenzok8/small"
 
-git clone --depth=1 "$HONK_REPO" package/honk
-git clone --depth=1 "$DAEDE_REPO" package/daede
-rm -rf package/honk/{ci,docs,scripts,.github}
-rm -rf package/daede/{ci,docs,scripts,.github}
+# ---------------------------------------------------------------------------
+# 删掉 feeds 中与本地克隆重复的包
+# ---------------------------------------------------------------------------
+# feeds install -a 会把 feeds 里的包软链到 package/feeds/<feed>/<pkg>。本地再
+# 克隆一份同名包，就会出现两个 Makefile 提供同一个包名，构建时随机取其中一个，
+# 所以先删掉 feeds 里的那份，再清掉指向它的失效软链（-xtype l）。
+remove_feed_duplicates() {
+  local repo_dir="$1" pkgdir pkgname
+  if [ -d "$repo_dir" ]; then
+    for pkgdir in "$repo_dir"/*/; do
+      [ -f "$pkgdir/Makefile" ] || continue
+      pkgname=$(basename "$pkgdir")
+      [ -n "$pkgname" ] || continue
+      find feeds -type d -name "$pkgname" -prune \
+        -exec sh -c '[ -f "$1/Makefile" ] && rm -rf "$1" && echo "removed $1"' _ {} \; 2>/dev/null || true
+    done
+  fi
+  # 清掉 feeds install -a 留下、已经指向被删目录的软链。即使上面因为目录不存在
+  # 而没扫到任何包，这一步也照跑：删过 feeds 源码的分支都靠它收拾断链。
+  find package/feeds -xtype l -delete 2>/dev/null || true
+}
+
+git clone --depth=1 "$SMALL_REPO" package/small
 rm -rf package/network/services/dae
 rm -rf feeds/packages/net/{dae,daed,honk}
 rm -rf feeds/luci/applications/{luci-app-dae,luci-app-daed,luci-app-honk}
-git clone --depth=1 "$NIKKI_REPO" package/nikki
-rm -rf feeds/packages/net/{mihomo*,nikki}
-rm -rf feeds/luci/applications/luci-app-nikki
+remove_feed_duplicates package/small
 
 # ---------------------------------------------------------------------------
 # 本地预编译包：Prism 定制 BTTL SEC 硬件加速核心与外部控制面板 UI
