@@ -392,8 +392,8 @@ jobs:
       if: env.UPLOAD_RELEASE == 'true' && steps.notes.outputs.status == 'success' && steps.release.outcome == 'success' && !cancelled()
       with:
         delete_releases: true
-        releases_keep_latest: 10
+        releases_keep_latest: 5
         delete_tags: true
         delete_workflows: true
-        workflows_keep_day: 10
+        workflows_keep_day: 7
         gh_token: ${{ github.token }}
