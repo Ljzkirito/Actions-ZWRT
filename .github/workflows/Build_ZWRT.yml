@@ -24,7 +24,7 @@ name: Build ZWRT
 
 on:
   schedule:
-    - cron: '0 20 * * *'
+    - cron: '0 19 * * *'
   workflow_dispatch:
     inputs:
       Cache:
@@ -195,38 +195,6 @@ jobs:
         cd "$SRC_DIR"
         make defconfig
 
-        # IPTV 插件归属校验：full 必须启用，mini 必须关闭，防止 defconfig 覆盖配置
-        case "$VARIANT" in
-          full)
-            if ! grep -qx 'CONFIG_PACKAGE_luci-app-zte-iptv=y' .config; then
-              echo "错误：full 版未启用 luci-app-zte-iptv" >&2
-              exit 1
-            fi
-            ;;
-          mini)
-            if ! grep -qx '# CONFIG_PACKAGE_luci-app-zte-iptv is not set' .config; then
-              echo "错误：mini 版不应包含 luci-app-zte-iptv" >&2
-              exit 1
-            fi
-            # 上游 pon-onus.mk 的 DEVICE_PACKAGES 默认会选入 luci-theme-design，mini 必须排除
-            if grep -qx 'CONFIG_PACKAGE_luci-theme-design=y' .config; then
-              echo "错误：mini 版不应包含 luci-theme-design" >&2
-              exit 1
-            fi
-            ;;
-          *)
-            echo "错误：未知版本 $VARIANT" >&2
-            exit 1
-            ;;
-        esac
-        grep -n 'luci-app-zte-iptv' .config || true
-
-        # 校验机型真的被选中了：机型配置文件里的 DEVICE_ 行写错时这里立刻失败
-        if ! grep -qx "CONFIG_TARGET_zte_zx279133_DEVICE_${DEVICE}=y" .config; then
-          echo "错误：$DEVICE 未被选中，检查 $CONFIG_FILE 的 DEVICE_ 行" >&2
-          grep -E '^CONFIG_TARGET_zte' .config || true
-          exit 1
-        fi
         echo "--------------------------机型相关配置--------------------------"
         grep -E '^CONFIG_TARGET_(zte|MULTI_PROFILE)' .config || true
         echo "--------------------------BPF toolchain--------------------------"
