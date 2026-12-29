@@ -25,10 +25,13 @@ F7005MV3 硬件：ZX279133 双核 A53 / 512 MiB DDR3 / 256 MiB SPI-NAND，
 
 1. push 到本仓库（workflow 需要 `workflow_dispatch`，必须在默认分支上）；
 2. Actions → **Build ZWRT** → Run workflow；
-   也可等待每天北京时间 05:00 的定时编译（定时任务固定 `Cache=false`、`ZTE_IPTV=false`）；
-3. 手动触发参数：`Cache` 是否复用 toolchain 缓存（首次仍为完整编译）、`ZTE_IPTV` 是否编译专用 IPTV 插件；
-4. 编译完成后固件会：
-   - 作为 artifact `ZWRT_firmware_zte_f7005mv3_<时间>` 上传；
+   也可等待每天北京时间 05:00 的定时编译（定时任务固定 `Cache=false`）；
+3. 手动触发参数只有 `Cache`：是否复用 toolchain 缓存（首次仍为完整编译）；
+4. 每次构建会矩阵并行编译 **mini** 与 **full** 两个版本（各自独立 runner）：
+   - `mini`：轻量版，不含 `luci-app-zte-iptv`；
+   - `full`：完整版，包含 `luci-app-zte-iptv`（以及 Prism / SmartDNS 等全部插件）；
+5. 编译完成后固件会：
+   - 分别作为 artifact `ZWRT_firmware_zte_f7005mv3_<mini|full>_<时间>` 上传；
    - 发布到 Release（tag 为 `年.月.日-时分`），保留最近 10 个，旧 Release 与 workflow 运行记录自动清理。
 
 ## 更新 Prism 预编译包
@@ -45,16 +48,18 @@ F7005MV3 硬件：ZX279133 双核 A53 / 512 MiB DDR3 / 256 MiB SPI-NAND，
 
 | 文件 | 用途 |
 | :--- | :--- |
-| `zwrt-zte-zx279133-zte_f7005mv3-squashfs-sysupgrade.bin` | sysupgrade 升级包（tar 封装），Web / 命令行升级用 |
-| `zwrt-zte-zx279133-zte_f7005mv3-initramfs.itb` | 内存引导镜像，TTL / U-Boot 下先跑起来验证灯位与网口，不写闪存 |
-| `build.config` | 本次编译实际使用的完整 `.config`，便于复现 |
+| `zwrt-zte-zx279133-zte_f7005mv3-squashfs-sysupgrade-mini.bin` | mini 版 sysupgrade 升级包（不含 IPTV），Web / 命令行升级用 |
+| `zwrt-zte-zx279133-zte_f7005mv3-squashfs-sysupgrade-full.bin` | full 版 sysupgrade 升级包（含 IPTV），Web / 命令行升级用 |
+| `zwrt-zte-zx279133-zte_f7005mv3-initramfs-mini.itb` | mini 版内存引导镜像（仅上传 mini），TTL / U-Boot 下先跑起来验证灯位与网口，不写闪存 |
+| `build-mini.config` / `build-full.config` | 两个版本本次编译实际使用的完整 `.config`，便于复现 |
 
 ## 目录结构
 
 ```
 .github/workflows/Build_ZWRT.yml   # 固件编译工作流
 .github/workflows/Update_Prism_Packages.yml  # 手动更新 Prism 预编译核心 / UI 工作流
-zte_f7005mv3.config                 # 唯一的机型配置（Target Profile + 插件清单）
+zte_f7005mv3-mini.config            # mini 版配置（轻量，不含 IPTV）
+zte_f7005mv3-full.config            # full 版配置（完整，含 IPTV）
 scripts/init.sh                     # runner 依赖安装（apt）
 scripts/golang.sh                   # 生成 golang 外部 bootstrap 片段（跳过五级自举）
 scripts/diy.sh                      # feeds install 之后的自定义钩子（引入上游插件源、复制本地包等）
@@ -75,8 +80,8 @@ packages/prism-ui-metacubexd/       # Prism 预编译外部控制面板 UI（Met
 
 ## 改配置
 
-机型固定在仓库根的 `zte_f7005mv3.config`，工作流直接 `cp zte_f7005mv3.config .config`，
-**不会改文件里的任何一行**。要加插件，直接改该文件末尾（现在已挂的自定义插件也在那里）：
+机型固定在仓库根的两份配置里，工作流按矩阵 `variant` 直接 `cp zte_f7005mv3-{mini,full}.config .config`，
+**不会改文件里的任何一行**。要加插件，直接改对应配置文件末尾：
 
 ```
 CONFIG_TARGET_zte=y
@@ -87,11 +92,14 @@ CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y
 CONFIG_PACKAGE_luci-app-prism=y
 ```
 
-ZTE 专用 IPTV 插件（`luci-app-zte-iptv`）由 workflow 的 `ZTE_IPTV` 勾选项控制：
-勾选时在 `make defconfig` 之后追加 `CONFIG_PACKAGE_luci-app-zte-iptv=y`，
-不勾选则追加 `# CONFIG_PACKAGE_luci-app-zte-iptv is not set`，不再写在 `zte_f7005mv3.config` 里。
+两个版本的差异只在配置文件中体现：
 
-`make defconfig` 之后会校验 `CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y` 确实在 `.config` 里，
+- `zte_f7005mv3-mini.config`：轻量，不含 `luci-app-zte-iptv`
+  （显式写 `# CONFIG_PACKAGE_luci-app-zte-iptv is not set`）；
+- `zte_f7005mv3-full.config`：完整，含 `CONFIG_PACKAGE_luci-app-zte-iptv=y`。
+
+workflow 的 `Prepare .config` 在 `make defconfig` 之后会校验 IPTV 选项与版本匹配
+（full 必须开、mini 必须关），同时校验 `CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y` 确实在 `.config` 里，
 对不上就直接报错，不会拿错误配置往下编。
 
 将来真要换机型：把新机型的 `.config` 放到仓库根，同时改 workflow `env` 里的

@@ -9,7 +9,12 @@
 # 默认编译目标：ZTE ZXHN F7005MV3（zte_f7005mv3，subtarget zx279133）
 #   10G XG-PON / 10G-EPON 光口 + 1x 2.5G(RTL8221B) + 3x 1G，512 MiB 内存，
 #   256 MiB SPI-NAND：16 MiB kernel + 233 MiB 共享动态 UBI。
-#   本仓库只编这一个机型，机型由下面 env 的 DEVICE / CONFIG_FILE 固定。
+#   本仓库只编这一个机型，机型由下面 env 的 DEVICE 固定。
+#
+# 每次触发同时编译两个版本（矩阵并行，各自独立 runner）：
+#   mini : zte_f7005mv3-mini.config，轻量，不含 luci-app-zte-iptv
+#   full : zte_f7005mv3-full.config，完整，含 luci-app-zte-iptv
+# 上传产物文件名带 -mini / -full 后缀；initramfs.itb 只发布 mini 版。
 #
 # 工作流骨架来自 P3TERX/Actions-OpenWrt（MIT），硬盘释放思路来自
 # https://github.com/klttr/ActionsBuildOpenWRT
@@ -26,18 +31,13 @@ on:
         description: '使用缓存加速编译（toolchain/ccache，首次仍为完整编译）'
         default: false
         type: boolean
-      ZTE_IPTV:
-        description: '编译 ZTE 专用 IPTV 插件（luci-app-zte-iptv）'
-        default: false
-        type: boolean
 
 env:
   # 上游源码与分支：next 分支为 ZWRT v4.0（ZFP V4.0）主线
   REPO_URL: https://github.com/fxfall/ZWRT
   REPO_BRANCH: next
-  # 唯一机型：Target Profile 名 = 仓库根下的机型配置文件名
+  # 唯一机型：Target Profile 名 = 机型配置文件名前缀
   DEVICE: zte_f7005mv3
-  CONFIG_FILE: zte_f7005mv3.config
   # 源码目录名（同时是 workspace 里的软链名）
   SRC_DIR: ZWRT
   # 上传整个 bin 目录（体积大、用途小，默认关闭）；固件目录与 Release 都会上传
@@ -50,7 +50,14 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       actions: write
-      contents: write
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [mini, full]
+    env:
+      VARIANT: ${{ matrix.variant }}
+      CONFIG_FILE: zte_f7005mv3-${{ matrix.variant }}.config
 
     steps:
     - name: Check Server Performance
@@ -72,6 +79,7 @@ jobs:
         echo "硬盘数量: $(lsblk -dn -o TYPE | grep -c '^disk$' || true)"
         lsblk -d -o NAME,SIZE,ROTA,TYPE,MODEL | sed '1d'
         df -hT
+        echo "本次编译版本: $VARIANT（$CONFIG_FILE）"
 
     - name: Checkout
       uses: actions/checkout@v7
@@ -140,7 +148,7 @@ jobs:
       with:
         ccache: 'false'
         clean: 'false'
-        mixkey: 'aarch64'
+        mixkey: 'aarch64-${{ matrix.variant }}'
         prefix: ${{ github.workspace }}/${{ env.SRC_DIR }}
 
     # ZWRT 的 feeds.conf.default 钉死了 packages / luci / routing / telephony 的
@@ -165,17 +173,16 @@ jobs:
         cd "$SRC_DIR"
         bash "$GITHUB_WORKSPACE/scripts/update-prism-cidr.sh"
 
-    # 单一机型：仓库根的 $CONFIG_FILE 直接拷成 .config，不改里面的任何一行；
-    # 最后把 golang.sh 产出的工具链片段追加在末尾。
+    # 单一机型、两个变体：分别拷贝 zte_f7005mv3-{mini,full}.config 成 .config，
+    # 不改文件里的任何一行；最后把 golang.sh 产出的工具链片段追加在末尾。
+    # IPTV 插件由配置本身区分：full 含 luci-app-zte-iptv，mini 显式关闭。
     - name: Prepare .config
-      env:
-        ZTE_IPTV_ENABLED: ${{ inputs.ZTE_IPTV || 'false' }}
       run: |
         set -euo pipefail
         CONFIG="$GITHUB_WORKSPACE/$CONFIG_FILE"
         [ -f "$CONFIG" ] || { echo "错误：找不到机型配置 $CONFIG" >&2; exit 1; }
 
-        echo "机型: $DEVICE（$CONFIG_FILE）"
+        echo "版本: $VARIANT（$CONFIG_FILE）"
         cp "$CONFIG" "$SRC_DIR/.config"
 
         # 宿主 Go 作为 golang bootstrap 根的片段（Configure golang-bootstrap 步骤产出）
@@ -188,13 +195,25 @@ jobs:
         cd "$SRC_DIR"
         make defconfig
 
-        # ZTE 专用 IPTV 插件：勾选时启用，否则显式关闭（追加在 defconfig 之后，避免被覆盖）
-        # 定时任务没有 inputs，默认按 false 处理。
-        if [ "$ZTE_IPTV_ENABLED" = "true" ]; then
-          echo "CONFIG_PACKAGE_luci-app-zte-iptv=y" >> .config
-        else
-          echo "# CONFIG_PACKAGE_luci-app-zte-iptv is not set" >> .config
-        fi
+        # IPTV 插件归属校验：full 必须启用，mini 必须关闭，防止 defconfig 覆盖配置
+        case "$VARIANT" in
+          full)
+            if ! grep -qx 'CONFIG_PACKAGE_luci-app-zte-iptv=y' .config; then
+              echo "错误：full 版未启用 luci-app-zte-iptv" >&2
+              exit 1
+            fi
+            ;;
+          mini)
+            if ! grep -qx '# CONFIG_PACKAGE_luci-app-zte-iptv is not set' .config; then
+              echo "错误：mini 版不应包含 luci-app-zte-iptv" >&2
+              exit 1
+            fi
+            ;;
+          *)
+            echo "错误：未知版本 $VARIANT" >&2
+            exit 1
+            ;;
+        esac
         grep -n 'luci-app-zte-iptv' .config || true
 
         # 校验机型真的被选中了：机型配置文件里的 DEVICE_ 行写错时这里立刻失败
@@ -243,39 +262,60 @@ jobs:
       uses: actions/upload-artifact@v7
       if: steps.compile.outputs.status == 'success' && env.UPLOAD_BIN_DIR == 'true'
       with:
-        name: ZWRT_bin${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
+        name: ZWRT_bin_zte_f7005mv3_${{ matrix.variant }}_${{ env.FILE_DATE }}
         path: ${{ env.SRC_DIR }}/bin
 
+    # 整理要发布的产物，文件名加版本后缀：
+    #   *-squashfs-sysupgrade-{mini,full}.bin
+    #   *-initramfs-mini.itb（仅 mini 版）
+    #   build-{mini,full}.config
+    # 同时产出 release 用的元数据（内核版本、上游 commit）。
     - name: Organize files
       id: organize
       if: steps.compile.outputs.status == 'success' && !cancelled()
       run: |
-        cd "$SRC_DIR"/bin/targets/zte/zx279133
+        set -euo pipefail
+        TARGET_DIR="$SRC_DIR/bin/targets/zte/zx279133"
+        [ -d "$TARGET_DIR" ] || { echo "错误：找不到产物目录 $TARGET_DIR" >&2; exit 1; }
+        cd "$TARGET_DIR"
         rm -rf packages
         ls -lh
-        echo "FIRMWARE=$PWD" >> $GITHUB_ENV
-        echo "status=success" >> $GITHUB_OUTPUT
 
-    - name: Upload firmware directory
-      uses: actions/upload-artifact@v7
-      if: steps.organize.outputs.status == 'success' && !cancelled()
-      with:
-        name: ZWRT_firmware${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
-        path: ${{ env.FIRMWARE }}
+        DIST="$GITHUB_WORKSPACE/dist"
+        rm -rf "$DIST"
+        mkdir -p "$DIST"
 
-    - name: Generate release tag
-      id: tag
-      if: env.UPLOAD_RELEASE == 'true' && steps.compile.outputs.status == 'success' && !cancelled()
-      run: |
-        echo "release_tag=$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_OUTPUT
+        shopt -s nullglob
 
-        # 内核版本取自克隆下来的源码树：target/linux/generic/kernel-<ver> 里的
-        # LINUX_KERNEL_HASH-<完整版本> = <hash>；kernel-version.mk 这类构建脚本没有哈希行
+        # sysupgrade 升级包：插入版本后缀
+        upgrades=( ./*-squashfs-sysupgrade.bin )
+        [ ${#upgrades[@]} -gt 0 ] || { echo "错误：未找到 sysupgrade 镜像" >&2; exit 1; }
+        for f in "${upgrades[@]}"; do
+          base="${f#./}"
+          dst="$DIST/${base%-squashfs-sysupgrade.bin}-squashfs-sysupgrade-$VARIANT.bin"
+          cp -f "$f" "$dst"
+          echo "产出: $(basename "$dst")"
+        done
+
+        # 内存引导镜像只发布 mini 版
+        if [ "$VARIANT" = "mini" ]; then
+          initramfs=( ./*-initramfs.itb )
+          [ ${#initramfs[@]} -gt 0 ] || { echo "错误：mini 版未找到 initramfs.itb" >&2; exit 1; }
+          for f in "${initramfs[@]}"; do
+            base="${f#./}"
+            dst="$DIST/${base%-initramfs.itb}-initramfs-mini.itb"
+            cp -f "$f" "$dst"
+            echo "产出: $(basename "$dst")"
+          done
+        fi
+
+        cp -f "$SRC_DIR/.config" "$DIST/build-$VARIANT.config"
+
+        # release 元数据：内核版本取 target/linux/generic/kernel-<ver> 里的哈希行
         KERNEL_FILE=$(grep -l '^LINUX_KERNEL_HASH-[0-9]' "$SRC_DIR"/target/linux/generic/kernel-[0-9]* 2>/dev/null | sort -V | tail -n1 || true)
         KERNEL_VERSION=$(sed -n 's/^LINUX_KERNEL_HASH-\([0-9][0-9.]*\)[[:space:]]*=.*/\1/p' "$KERNEL_FILE" 2>/dev/null | head -n1)
         KERNEL_VERSION="${KERNEL_VERSION:-unknown}"
 
-        # 实际编译的那份代码的 commit；取不到时退回分支链接
         SOURCE_COMMIT=$(git -C "$SRC_DIR" rev-parse --short HEAD 2>/dev/null || true)
         if [ -n "$SOURCE_COMMIT" ]; then
           SOURCE_LINK="$REPO_URL/commit/$SOURCE_COMMIT"
@@ -283,6 +323,48 @@ jobs:
           SOURCE_COMMIT="unknown"
           SOURCE_LINK="$REPO_URL/tree/$REPO_BRANCH"
         fi
+        {
+          printf 'KERNEL_VERSION=%q\n' "$KERNEL_VERSION"
+          printf 'SOURCE_COMMIT=%q\n' "$SOURCE_COMMIT"
+          printf 'SOURCE_LINK=%q\n' "$SOURCE_LINK"
+        } > "$DIST/build-meta.env"
+
+        echo "FIRMWARE=$DIST" >> $GITHUB_ENV
+        echo "status=success" >> $GITHUB_OUTPUT
+
+    - name: Upload firmware directory
+      uses: actions/upload-artifact@v7
+      if: steps.organize.outputs.status == 'success' && !cancelled()
+      with:
+        name: ZWRT_firmware_zte_f7005mv3_${{ matrix.variant }}_${{ env.FILE_DATE }}
+        path: ${{ env.FIRMWARE }}
+
+  release:
+    needs: build
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+      contents: write
+
+    steps:
+    - name: Download firmware artifacts
+      uses: actions/download-artifact@v7
+      with:
+        path: dist
+        pattern: ZWRT_firmware_zte_f7005mv3_*
+        merge-multiple: true
+
+    - name: Generate release tag and notes
+      id: notes
+      run: |
+        set -euo pipefail
+        ls -lh dist
+        [ -f dist/build-meta.env ] || { echo "错误：缺少 build-meta.env" >&2; exit 1; }
+        # shellcheck disable=SC1091
+        source dist/build-meta.env
+
+        RELEASE_TAG=$(date +"%Y.%m.%d-%H%M")
+        echo "release_tag=$RELEASE_TAG" >> $GITHUB_OUTPUT
 
         # 机型固定为 F7005MV3，上游 docs/ 下的刷机教程就是 ttl-flash-f7005mv3.md
         DEVICE_ID="$DEVICE"
@@ -295,15 +377,16 @@ jobs:
         - 源码仓库: $REPO_URL
         - 源码分支: [$REPO_BRANCH]($REPO_URL/tree/$REPO_BRANCH)
         - 源码 Commit: [$SOURCE_COMMIT]($SOURCE_LINK)
-        - 配置文件: $CONFIG_FILE
+        - 配置文件: zte_f7005mv3-mini.config（mini） / zte_f7005mv3-full.config（full）
         - 内核版本: $KERNEL_VERSION
         - 目标机型: ZTE ZXHN F7005MV3（$DEVICE_ID）
         - 编译缓存: ${{ inputs.Cache || false }}
 
         ### 产物
-        - \`*-squashfs-sysupgrade.bin\`：sysupgrade 升级包（tar 封装），Web 界面 / 命令行升级用
-        - \`*-initramfs.itb\`：内存引导镜像，TTL / U-Boot 下先跑起来核对灯位与网口，不写闪存
-        - \`build.config\`：本次编译实际使用的完整 .config，便于复现
+        - \`*-squashfs-sysupgrade-mini.bin\`：mini 版 sysupgrade 升级包（轻量，**不含** IPTV），Web 界面 / 命令行升级用
+        - \`*-squashfs-sysupgrade-full.bin\`：full 版 sysupgrade 升级包（完整，**含** luci-app-zte-iptv），Web 界面 / 命令行升级用
+        - \`*-initramfs-mini.itb\`：mini 版内存引导镜像，TTL / U-Boot 下先跑起来核对灯位与网口，不写闪存
+        - \`build-mini.config\` / \`build-full.config\`：两个版本本次编译实际使用的完整 .config，便于复现
 
         ### 刷机前必读
         - 上游刷机教程（TTL）：[$REPO_URL/blob/$REPO_BRANCH/docs/ttl-flash-$DOC_SLUG.md]($REPO_URL/blob/$REPO_BRANCH/docs/ttl-flash-$DOC_SLUG.md)
@@ -314,24 +397,26 @@ jobs:
         EOF
 
         echo "status=success" >> $GITHUB_OUTPUT
-        mv "$SRC_DIR/.config" "$SRC_DIR/build.config"
 
     - name: Upload firmware to release
+      id: release
       uses: softprops/action-gh-release@v3
-      if: steps.tag.outputs.status == 'success' && !cancelled()
+      if: steps.notes.outputs.status == 'success' && !cancelled()
       with:
         token: ${{ github.token }}
-        tag_name: ${{ steps.tag.outputs.release_tag }}
+        tag_name: ${{ steps.notes.outputs.release_tag }}
         body_path: release.txt
         files: |
-          ${{ env.FIRMWARE }}/*sysupgrade*
-          ${{ env.FIRMWARE }}/*initramfs*
-          ${{ env.SRC_DIR }}/build.config
+          dist/*-squashfs-sysupgrade-mini.bin
+          dist/*-squashfs-sysupgrade-full.bin
+          dist/*-initramfs-mini.itb
+          dist/build-mini.config
+          dist/build-full.config
 
     - name: Remove old Releases and Workflows
       uses: ophub/delete-releases-workflows@main
       # 只在本次真出了固件时清理：编译失败不该动历史 Release 与运行记录
-      if: env.UPLOAD_RELEASE == 'true' && steps.compile.outputs.status == 'success' && !cancelled()
+      if: env.UPLOAD_RELEASE == 'true' && steps.notes.outputs.status == 'success' && steps.release.outcome == 'success' && !cancelled()
       with:
         delete_releases: true
         releases_keep_latest: 10
