@@ -29,7 +29,7 @@ on:
     inputs:
       Cache:
         description: '使用缓存加速编译（toolchain/ccache，首次仍为完整编译）'
-        default: false
+        default: true
         type: boolean
 
 env:
@@ -146,9 +146,8 @@ jobs:
       uses: HiGarfield/cachewrtbuild@main
       if: inputs.Cache == true
       with:
-        ccache: 'false'
+        ccache: 'true'
         clean: 'false'
-        mixkey: 'aarch64-${{ matrix.variant }}'
         prefix: ${{ github.workspace }}/${{ env.SRC_DIR }}
 
     # ZWRT 的 feeds.conf.default 钉死了 packages / luci / routing / telephony 的
