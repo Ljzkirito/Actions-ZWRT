@@ -177,6 +177,13 @@ jobs:
         cd "$SRC_DIR"
         bash "$GITHUB_WORKSPACE/scripts/update-prism-cidr.sh"
 
+    # 用 mayaxcn/china-ip-list 最新数据刷新 luci-app-flowproxy 内置的 chnroute.txt，
+    # 使固件自带的 chnroute_dst_ip_v4 初始列表即为最新（失败时保留上游自带文件）
+    - name: Update FlowProxy China IPv4 chnroute
+      run: |
+        cd "$SRC_DIR"
+        bash "$GITHUB_WORKSPACE/scripts/update-flowproxy-chnroute.sh"
+
     # 单一机型、两个变体：分别拷贝 zte_f7005mv3-{mini,full}.config 成 .config，
     # 不改文件里的任何一行；最后把 golang.sh 产出的工具链片段追加在末尾。
     # IPTV 插件由配置本身区分：full 含 luci-app-zte-iptv，mini 显式关闭。
