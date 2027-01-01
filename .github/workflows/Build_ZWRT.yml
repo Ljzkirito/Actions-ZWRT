@@ -170,19 +170,12 @@ jobs:
         cd "$SRC_DIR"
         "$GITHUB_WORKSPACE/scripts/diy.sh"
 
-    # 用 mayaxcn/china-ip-list 最新数据刷新 luci-app-prism 内置的区域 IPv4 地址表，
-    # 使新刷入的固件直接带有最新的 cn_ipv4.txt（IPv6 表保持上游自带，失败保留原文件）
-    - name: Update Prism regional IPv4 table
+    # 用 mayaxcn/china-ip-list 最新数据刷新插件内置的国内 IPv4 直连地址表：
+    # Prism cn_ipv4.txt 与 FlowProxy chnroute.txt（任一失败保留对应旧文件）
+    - name: Update built-in China IPv4 tables
       run: |
         cd "$SRC_DIR"
-        bash "$GITHUB_WORKSPACE/scripts/update-prism-cidr.sh"
-
-    # 用 mayaxcn/china-ip-list 最新数据刷新 luci-app-flowproxy 内置的 chnroute.txt，
-    # 使固件自带的 chnroute_dst_ip_v4 初始列表即为最新（失败时保留上游自带文件）
-    - name: Update FlowProxy China IPv4 chnroute
-      run: |
-        cd "$SRC_DIR"
-        bash "$GITHUB_WORKSPACE/scripts/update-flowproxy-chnroute.sh"
+        bash "$GITHUB_WORKSPACE/scripts/update-cn-cidr.sh"
 
     # 单一机型、两个变体：分别拷贝 zte_f7005mv3-{mini,full}.config 成 .config，
     # 不改文件里的任何一行；最后把 golang.sh 产出的工具链片段追加在末尾。
