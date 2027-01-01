@@ -1,6 +1,6 @@
 # Actions-ZWRT
 
-用 GitHub Actions 云编译 **ZWRT** 固件（上游：[fxfall/ZWRT](https://github.com/fxfall/ZWRT)，分支 `next`）。
+用 GitHub Actions 云编译 **ZWRT** 固件（上游：[fxfall/ZWRT](https://github.com/fxfall/ZWRT)，默认分支 `master`）。
 
 ZWRT 是基于 ImmortalWrt `openwrt-25.12` + Linux 7.3.8 内核，面向中兴 ZX279133 / ZX279132
 （ARM64 Cortex-A53）路由与光猫（XG-PON / 10G-EPON ONU）的适配项目。
@@ -10,7 +10,7 @@ ZWRT 是基于 ImmortalWrt `openwrt-25.12` + Linux 7.3.8 内核，面向中兴 Z
 | 项目 | 值 |
 | :--- | :--- |
 | 上游源码 | `https://github.com/fxfall/ZWRT` |
-| 分支 | `next`（ZWRT v4.0 / ZFP V4.0 主线） |
+| 分支 | `master`（可在手动触发时通过 `Branch` 指定） |
 | Target System | `ZTE SoCs` |
 | Subtarget | `ZX279133 based boards` |
 | Target Profile | `ZTE ZXHN F7005MV3`（`zte_f7005mv3`） |
@@ -26,7 +26,7 @@ F7005MV3 硬件：ZX279133 双核 A53 / 512 MiB DDR3 / 256 MiB SPI-NAND，
 1. push 到本仓库（workflow 需要 `workflow_dispatch`，必须在默认分支上）；
 2. Actions → **Build ZWRT** → Run workflow；
    也可等待每天北京时间 05:00 的定时编译（定时任务固定 `Cache=false`）；
-3. 手动触发参数只有 `Cache`：是否复用 toolchain 缓存（首次仍为完整编译）；
+3. 手动触发参数：`Cache` 是否复用 toolchain 缓存（首次仍为完整编译）、`Branch` 上游源码分支名称（默认 `master`）；
 4. 每次构建会矩阵并行编译 **mini** 与 **full** 两个版本（各自独立 runner）：
    - `mini`：轻量版，不含 `luci-app-zte-iptv` 和 `luci-theme-design`；
    - `full`：完整版，包含 `luci-app-zte-iptv`（以及 Prism / SmartDNS 等全部插件）；

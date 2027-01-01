@@ -31,11 +31,15 @@ on:
         description: '使用缓存加速编译（toolchain/ccache，首次仍为完整编译）'
         default: true
         type: boolean
+      Branch:
+        description: '上游源码分支名称'
+        default: 'master'
+        type: string
 
 env:
-  # 上游源码与分支：next 分支为 ZWRT v4.0（ZFP V4.0）主线
+  # 上游源码：分支由 workflow_dispatch 的 Branch 选项指定，默认 master；
+  # 定时任务没有 inputs，同样回落到默认的 master
   REPO_URL: https://github.com/fxfall/ZWRT
-  REPO_BRANCH: next
   # 唯一机型：Target Profile 名 = 机型配置文件名前缀
   DEVICE: zte_f7005mv3
   # 源码目录名（同时是 workspace 里的软链名）
@@ -58,6 +62,7 @@ jobs:
     env:
       VARIANT: ${{ matrix.variant }}
       CONFIG_FILE: zte_f7005mv3-${{ matrix.variant }}.config
+      REPO_BRANCH: ${{ inputs.Branch || 'master' }}
 
     steps:
     - name: Check Server Performance
@@ -317,6 +322,8 @@ jobs:
     permissions:
       actions: write
       contents: write
+    env:
+      REPO_BRANCH: ${{ inputs.Branch || 'master' }}
 
     steps:
     - name: Download firmware artifacts
