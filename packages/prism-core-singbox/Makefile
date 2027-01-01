@@ -11,12 +11,12 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=prism-core-singbox
 # 上游发布标签为 v<PKG_VERSION>-zxsec.<PKG_RELEASE>；包版本为 <PKG_VERSION>-r<PKG_RELEASE>
 PKG_VERSION:=1.14.8
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 PKG_LICENSE:=GPL-3.0-or-later
 
 PKG_SOURCE:=sing-box-linux-arm64-$(PKG_VERSION)-zxsec.$(PKG_RELEASE).gz
 PKG_SOURCE_URL:=https://github.com/v62p7w24s9-pixel/sing-box-zte/releases/download/v$(PKG_VERSION)-zxsec.$(PKG_RELEASE)
-PKG_HASH:=158bba887469a95347dc6589e763a6e1224cf509a0d0204292cfbf5a91f91503
+PKG_HASH:=8fcce8ad890ed937072627af1d098b4f02e7a4c0c5a1e37c0de5f9a83ae98ec8
 
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)-zxsec.$(PKG_RELEASE)
 
@@ -32,7 +32,7 @@ endef
 
 define Package/prism-core-singbox/description
   Prebuilt arm64 sing-box core from v62p7w24s9-pixel/sing-box-zte
-  (v1.14.8-zxsec.2, static, with_quic, with_utls, with_clash_api,
+  (v1.14.8-zxsec.3, static, with_quic, with_utls, with_clash_api,
   with_zxsec_slim; uncompressed ELF inside .gz for file-backed demand
   paging) with ZTE ZX279133/ZX279132 BTTL SEC hardware offload for
   crypto/tls, uTLS, Reality, TLS 1.3 KeyUpdate, VLESS Vision direct
